@@ -92,7 +92,7 @@
   --card-foreground: oklch(0.955 0.004 255);
   --popover: oklch(0.4 0.006 255);
   --popover-foreground: oklch(0.955 0.004 255);
-  --primary: oklch(0.89 0.135 98);
+  --primary: oklch(0.84514 0.06927 80.417);
   --primary-foreground: oklch(0.2 0.03 90);
   --secondary: oklch(0.435 0.006 255);
   --secondary-foreground: oklch(0.955 0.004 255);
@@ -110,20 +110,20 @@
   --google-border: #8e918f;
   --border: oklch(0.95 0.005 255 / 12%);
   --input: oklch(0.95 0.005 255 / 20%);
-  --ring: oklch(0.89 0.135 98);
-  --chart-1: oklch(0.89 0.135 98);
+  --ring: oklch(0.84514 0.06927 80.417);
+  --chart-1: oklch(0.84514 0.06927 80.417);
   --chart-2: oklch(0.8 0.125 165);
   --chart-3: oklch(0.72 0.165 32);
   --chart-4: oklch(0.75 0.08 240);
   --chart-5: oklch(0.735 0.006 255);
   --sidebar: oklch(0.35 0.006 255);
   --sidebar-foreground: oklch(0.955 0.004 255);
-  --sidebar-primary: oklch(0.89 0.135 98);
+  --sidebar-primary: oklch(0.84514 0.06927 80.417);
   --sidebar-primary-foreground: oklch(0.2 0.03 90);
   --sidebar-accent: oklch(0.435 0.006 255);
   --sidebar-accent-foreground: oklch(0.955 0.004 255);
   --sidebar-border: oklch(0.95 0.005 255 / 12%);
-  --sidebar-ring: oklch(0.89 0.135 98);
+  --sidebar-ring: oklch(0.84514 0.06927 80.417);
 }
 
 @layer base {

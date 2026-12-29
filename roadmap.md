@@ -9,3 +9,4 @@
 - [x] Inscriptions fermées : un seul compte pour le moment
 - [x] Mobile : logo dans l'en-tête et menu burger (pages, réglages, langue)
 - [x] Fond anthracite en gris moyen, sans teinte bleutée
+- [x] Logo fourni intégré et doré du logo sur les boutons d’action
