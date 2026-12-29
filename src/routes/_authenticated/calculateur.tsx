@@ -1,4 +1,4 @@
-import { useSuspenseQueries } from "@tanstack/react-query";
+import { useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
@@ -6,12 +6,12 @@ import { z } from "zod";
 import { Choice, NumberField } from "@/components/fields";
 import { PageHeader } from "@/components/page-header";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/route-states";
-import { settingsQuery, tradesQuery } from "@/lib/data";
+import { exchangeRateQuery, settingsQuery, tradesQuery } from "@/lib/data";
 import { useNumberText } from "@/hooks/use-number-text";
 import { formatMoney, formatNumber, formatPercent } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { pageMeta } from "@/lib/page-meta";
-import { computeStats, parseDecimal, positionSize } from "@/lib/trading";
+import { computeStats, CURRENCIES, parseDecimal, positionSize } from "@/lib/trading";
 
 export const Route = createFileRoute("/_authenticated/calculateur")({
   validateSearch: z.object({
@@ -19,18 +19,27 @@ export const Route = createFileRoute("/_authenticated/calculateur")({
     type: z.string().catch("").optional(),
     entree: z.number().catch(0).optional(),
     stop: z.number().catch(0).optional(),
+    devise: z.string().catch("").optional(),
   }),
+  loaderDeps: ({ search }) => ({ devise: search.devise }),
   head: () => pageMeta("calculator"),
-  loader: ({ context: { queryClient } }) =>
-    Promise.all([
+  loader: async ({ context: { queryClient }, deps: { devise } }) => {
+    const [settings] = await Promise.all([
       queryClient.ensureQueryData(settingsQuery),
       queryClient.ensureQueryData(tradesQuery),
-    ]),
+    ]);
+    const prices = priceCurrency(devise, settings.currency);
+    await queryClient.ensureQueryData(exchangeRateQuery(settings.currency, prices));
+  },
   component: CalculatorPage,
   pendingComponent: RoutePending,
   errorComponent: RouteError,
   notFoundComponent: RouteNotFound,
 });
+
+/** The opportunity's currency when it names a known one, else the capital's. */
+const priceCurrency = (asked: string | undefined, capital: string) =>
+  CURRENCIES.find((c) => c === asked) ?? capital;
 
 const UNITS = ["whole", "fractional"] as const;
 
@@ -40,6 +49,9 @@ function CalculatorPage() {
     queries: [settingsQuery, tradesQuery],
   });
   const search = Route.useSearch();
+  const prices = priceCurrency(search.devise, settings.currency);
+  const foreign = prices !== settings.currency;
+  const { data: dailyRate } = useSuspenseQuery(exchangeRateQuery(settings.currency, prices));
   const currentCapital = Math.max(
     0,
     settings.capital + computeStats(trades, settings.capital).realized,
@@ -50,6 +62,7 @@ function CalculatorPage() {
   const [risk, setRisk] = useNumberText(settings.risk_percent);
   const [entry, setEntry] = useNumberText(search.entree || null);
   const [stop, setStop] = useNumberText(search.stop || null);
+  const [rate, setRate] = useNumberText(dailyRate);
   const [units, setUnits] = useState<(typeof UNITS)[number]>(
     search.type === "crypto" ? "fractional" : "whole",
   );
@@ -59,6 +72,7 @@ function CalculatorPage() {
     risk: parseDecimal(risk, lang),
     entry: parseDecimal(entry, lang),
     stop: parseDecimal(stop, lang),
+    rate: foreign ? parseDecimal(rate, lang) : 1,
   };
   const invalid = (text: string, value: number | null) =>
     text.trim() && !value ? m.common.positiveNumber : undefined;
@@ -74,6 +88,7 @@ function CalculatorPage() {
         entry: values.entry ?? 0,
         stop: values.stop ?? 0,
         wholeUnits: units === "whole",
+        rate: values.rate ?? 0,
       });
   const money = (value: number) => formatMoney(value, settings.currency);
 
@@ -104,17 +119,34 @@ function CalculatorPage() {
             />
             <NumberField
               label={m.calculator.entry}
+              suffix={prices}
               value={entry}
               onChange={setEntry}
               error={invalid(entry, values.entry)}
             />
             <NumberField
               label={m.calculator.stop}
+              suffix={prices}
               value={stop}
               onChange={setStop}
               error={sameLevel ? m.calculator.sameLevel : invalid(stop, values.stop)}
             />
           </div>
+          {foreign && (
+            <NumberField
+              label={m.calculator.rate(settings.currency, prices)}
+              value={rate}
+              onChange={setRate}
+              error={
+                rate.trim()
+                  ? invalid(rate, values.rate)
+                  : dailyRate === null
+                    ? m.calculator.rateMissing
+                    : m.common.positiveNumber
+              }
+              hint={m.calculator.rateHint}
+            />
+          )}
           <Choice
             label={m.calculator.assetType}
             options={[...UNITS]}
@@ -148,7 +180,10 @@ function CalculatorPage() {
                 <Row label={m.calculator.loss}>
                   <span className="text-loss">{money(result.actualRisk)}</span>
                 </Row>
-                <Row label={m.calculator.value}>{money(result.value)}</Row>
+                <Row label={m.calculator.value}>
+                  {foreign && `${formatMoney(result.value * (values.rate ?? 0), prices)}, `}
+                  {money(result.value)}
+                </Row>
                 <Row label={m.calculator.share}>
                   {formatPercent((result.value / (values.capital ?? 1)) * 100)}
                 </Row>

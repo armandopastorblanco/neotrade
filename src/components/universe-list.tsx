@@ -1,0 +1,262 @@
+import { useMutation, useQueryClient, useSuspenseQueries } from "@tanstack/react-query";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { toast } from "sonner";
+
+import { TextField } from "@/components/fields";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  isAdminQuery,
+  removeUniverseStock,
+  saveUniverseStock,
+  universeQuery,
+  type UniverseStock,
+} from "@/lib/data";
+import { formatDate } from "@/lib/format";
+import { getMessages, useI18n } from "@/lib/i18n";
+import { BENCHMARKS, exchangeLabel, EXCHANGES } from "@/lib/scan/exchanges";
+
+const isDuplicate = (error: unknown) =>
+  typeof error === "object" && error !== null && "code" in error && error.code === "23505";
+
+export function UniverseList() {
+  const { m } = useI18n();
+  const [{ data: stocks }, { data: isAdmin }] = useSuspenseQueries({
+    queries: [universeQuery, isAdminQuery],
+  });
+  const queryClient = useQueryClient();
+  const refresh = () => queryClient.invalidateQueries({ queryKey: universeQuery.queryKey });
+  const [editing, setEditing] = useState<UniverseStock | "new" | null>(null);
+
+  const restore = useMutation({ mutationFn: saveUniverseStock, onSuccess: refresh });
+  const remove = useMutation({
+    mutationFn: (stock: UniverseStock) => removeUniverseStock(stock.id),
+    onSuccess: async (_, stock) => {
+      await refresh();
+      const { symbol, name, exchange, currency, benchmark } = stock;
+      toast(getMessages().universe.removed(symbol), {
+        action: {
+          label: getMessages().common.cancel,
+          onClick: () =>
+            restore.mutate(
+              { id: null, values: { symbol, name, exchange, currency, benchmark } },
+              { onError: () => toast.error(getMessages().universe.restoreFailed(symbol)) },
+            ),
+        },
+      });
+    },
+    onError: () => toast.error(getMessages().common.deleteFailed),
+  });
+
+  const groups = [
+    { label: m.universe.us, list: stocks.filter((s) => s.currency === "USD") },
+    { label: m.universe.europe, list: stocks.filter((s) => s.currency !== "USD") },
+  ].filter((group) => group.list.length > 0);
+
+  return (
+    <>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <p className="max-w-prose text-sm text-muted-foreground">
+          {m.universe.description} {!isAdmin && m.universe.readOnly}
+        </p>
+        {isAdmin && (
+          <Button className="w-full sm:w-auto" onClick={() => setEditing("new")}>
+            <Plus /> {m.universe.add}
+          </Button>
+        )}
+      </div>
+      {stocks.length === 0 && <p className="text-muted-foreground">{m.universe.empty}</p>}
+      <div className="grid gap-8 lg:grid-cols-2 lg:gap-10">
+        {groups.map((group) => {
+          const title = group.label(group.list.length);
+          return (
+            <section key={title} aria-label={title} className="min-w-0">
+              <h2 className="mb-3 font-semibold">{title}</h2>
+              <ul className="divide-y border-y">
+                {group.list.map((stock) => (
+                  <li
+                    key={stock.id}
+                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate">
+                        <span className="font-bold">{stock.symbol}</span> {stock.name}
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        {exchangeLabel(stock.exchange)}, {stock.currency}, {stock.benchmark}
+                      </p>
+                      {stock.last_error ? (
+                        <p className="text-sm text-loss">
+                          {m.universe.problems[stock.last_error] ?? m.universe.failed}
+                        </p>
+                      ) : (
+                        stock.last_bar_on && (
+                          <p className="text-xs text-muted-foreground">
+                            {m.universe.readOn(formatDate(stock.last_bar_on))}
+                          </p>
+                        )
+                      )}
+                    </div>
+                    {isAdmin && (
+                      <div className="flex">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={m.universe.edit(stock.symbol)}
+                          onClick={() => setEditing(stock)}
+                        >
+                          <Pencil className="text-muted-foreground" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={m.universe.remove(stock.symbol)}
+                          disabled={remove.isPending}
+                          onClick={() => remove.mutate(stock)}
+                        >
+                          <Trash2 className="text-muted-foreground" />
+                        </Button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
+      <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {editing && editing !== "new" ? m.universe.editTitle(editing.symbol) : m.universe.add}
+            </DialogTitle>
+            <DialogDescription>{m.universe.help}</DialogDescription>
+          </DialogHeader>
+          {editing && (
+            <StockForm stock={editing === "new" ? null : editing} onDone={() => setEditing(null)} />
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function StockForm({ stock, onDone }: { stock: UniverseStock | null; onDone: () => void }) {
+  const { m } = useI18n();
+  const queryClient = useQueryClient();
+  const [symbol, setSymbol] = useState(stock?.symbol ?? "");
+  const [name, setName] = useState(stock?.name ?? "");
+  const [exchange, setExchange] = useState(stock?.exchange ?? "XNAS");
+  const [benchmark, setBenchmark] = useState(stock?.benchmark ?? "S&P 500");
+  const [errors, setErrors] = useState<{ symbol?: string; name?: string }>({});
+  const currency = EXCHANGES[exchange]?.currency ?? stock?.currency ?? "EUR";
+
+  const save = useMutation({
+    mutationFn: saveUniverseStock,
+    onSuccess: async (_, { values }) => {
+      await queryClient.invalidateQueries({ queryKey: universeQuery.queryKey });
+      toast.success(getMessages().universe.saved(values.symbol));
+      onDone();
+    },
+    onError: (error) => {
+      const texts = getMessages().universe;
+      if (isDuplicate(error)) setErrors({ symbol: texts.duplicate });
+      else toast.error(texts.failed);
+    },
+  });
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const clean = symbol.trim().toUpperCase();
+    const badSymbol = !/^[A-Z0-9.-]{1,20}$/.test(clean);
+    setErrors({
+      ...(badSymbol && { symbol: m.universe.badSymbol }),
+      ...(!name.trim() && { name: m.universe.needName }),
+    });
+    if (badSymbol || !name.trim()) return;
+    save.mutate({
+      id: stock?.id ?? null,
+      values: { symbol: clean, name: name.trim(), exchange, currency, benchmark },
+    });
+  }
+
+  return (
+    <form onSubmit={submit} noValidate className="space-y-5">
+      <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-4">
+        <TextField
+          label={m.universe.symbol}
+          maxLength={20}
+          autoCapitalize="characters"
+          autoComplete="off"
+          value={symbol}
+          onChange={setSymbol}
+          error={errors.symbol}
+        />
+        <TextField
+          label={m.universe.name}
+          maxLength={80}
+          autoComplete="off"
+          value={name}
+          onChange={setName}
+          error={errors.name}
+        />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="place">{m.universe.exchange}</Label>
+        <Select
+          value={exchange}
+          onValueChange={(code) => {
+            setExchange(code);
+            const next = EXCHANGES[code];
+            if (next && next.currency !== currency) setBenchmark(next.benchmark);
+          }}
+        >
+          <SelectTrigger id="place">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.entries(EXCHANGES).map(([code, e]) => (
+              <SelectItem key={code} value={code}>
+                {e.label} ({e.currency})
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="indice">{m.universe.benchmark}</Label>
+        <Select value={benchmark} onValueChange={setBenchmark}>
+          <SelectTrigger id="indice">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.keys(BENCHMARKS).map((index) => (
+              <SelectItem key={index} value={index}>
+                {index}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <Button type="submit" className="w-full" disabled={save.isPending}>
+        {save.isPending ? m.common.saving : m.common.save}
+      </Button>
+    </form>
+  );
+}

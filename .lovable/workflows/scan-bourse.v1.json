@@ -1,0 +1,100 @@
+{
+  "manifestVersion": 1,
+  "sdkVersion": "1.4.1",
+  "workflowId": "scan-bourse",
+  "description": "Lit les cours quotidiens des actions de l'univers et publie les signaux de repli et de cassure.",
+  "workflowVersion": "v1",
+  "triggers": [
+    {
+      "id": "scan-bourse-matin",
+      "schedule": {
+        "cadence": {
+          "weekly": {
+            "days": [
+              "WORKFLOW_MANIFEST_WEEKDAY_V1_TUESDAY",
+              "WORKFLOW_MANIFEST_WEEKDAY_V1_WEDNESDAY",
+              "WORKFLOW_MANIFEST_WEEKDAY_V1_THURSDAY",
+              "WORKFLOW_MANIFEST_WEEKDAY_V1_FRIDAY",
+              "WORKFLOW_MANIFEST_WEEKDAY_V1_SATURDAY"
+            ],
+            "hours": [
+              7
+            ]
+          }
+        },
+        "timeZone": "Europe/Paris",
+        "enabled": true,
+        "overlapPolicy": "skip",
+        "input": {}
+      }
+    }
+  ],
+  "graph": {
+    "source": "inferred",
+    "scope": "handler",
+    "complete": true,
+    "nodes": [
+      {
+        "id": "node-0",
+        "label": "Charger l'univers",
+        "step": {
+          "stepId": "load-universe",
+          "description": "Lit la liste des actions à analyser et les seuils choisis dans les Réglages.\n- Prend au plus 790 actions, pour rester sous la limite quotidienne de la formule gratuite de Twelve Data.\n- Clôture les signaux actifs des actions retirées de la liste.",
+          "executionPolicy": {
+            "maxAttempts": 3,
+            "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_FIXED",
+            "retryBaseMs": 5000,
+            "hasCustomShouldRetry": false
+          }
+        }
+      },
+      {
+        "id": "node-1",
+        "label": "Vérifier la tendance des indices",
+        "step": {
+          "stepId": "read-indices",
+          "description": "Compare la dernière clôture de chaque indice de référence à sa moyenne de 200 jours.\n- Utilise un fonds coté qui réplique l'indice, par exemple SPY pour le S&P 500.\n- Sous sa moyenne, aucun nouveau signal n'est créé pour les actions de cet indice.\n- Si l'indice n'a pas pu être lu, aucun nouveau signal n'est créé non plus.",
+          "executionPolicy": {
+            "maxAttempts": 3,
+            "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_FIXED",
+            "retryBaseMs": 61000,
+            "hasCustomShouldRetry": false
+          }
+        }
+      },
+      {
+        "id": "node-2",
+        "label": "Groupes de 8 actions",
+        "loop": {
+          "groupId": "stock-batches",
+          "step": {
+            "stepIdTemplate": "scan-batch-{batch.id}",
+            "description": "Lit au moins 250 jours de cours chez Twelve Data pour 8 actions au plus, puis applique les règles de repli et de cassure.\n- Attend une minute avant chaque groupe pour respecter la limite de 8 lectures par minute.\n- N'utilise que des journées terminées, avec leur volume complet.\n- Clôture un signal actif quand son stop ou son objectif est atteint ; si les deux le sont le même jour, le stop compte.\n- Garde seulement la cassure quand une action remplit les deux règles le même jour.\n- Ne crée pas un signal identique à un signal encore actif.\n- Ajoute la date des prochains résultats quand Finnhub la connaît, sans bloquer le signal.\n- Note sur la Watchlist pourquoi une action n'a pas pu être lue, puis passe à la suivante.\n- S'arrête si Twelve Data refuse la clé ou si la limite de crédits est atteinte.",
+            "executionPolicy": {
+              "maxAttempts": 3,
+              "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_FIXED",
+              "retryBaseMs": 5000,
+              "hasCustomShouldRetry": false,
+              "timeoutMs": 240000
+            }
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "source": "node-0",
+        "target": "node-1",
+        "order": {}
+      },
+      {
+        "source": "node-1",
+        "target": "node-2",
+        "order": {}
+      }
+    ],
+    "diagnostics": []
+  },
+  "current": true,
+  "routePath": "/api/workflows"
+}

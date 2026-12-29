@@ -291,7 +291,7 @@ function OpportunityRow({ opportunity: o }: { opportunity: Opportunity }) {
           <DirectionTag direction={o.direction} />
         </span>
       </span>
-      <PriceLadder levels={o} compact />
+      <PriceLadder levels={o} currency={o.currency} compact />
     </Link>
   );
 }

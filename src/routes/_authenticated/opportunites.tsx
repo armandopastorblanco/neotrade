@@ -2,6 +2,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 
+import { AnalysisSearch } from "@/components/analysis-search";
 import { OpportunityCard } from "@/components/opportunity-card";
 import { PageHeader } from "@/components/page-header";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/route-states";
@@ -34,11 +35,6 @@ function OpportunitiesPage() {
   return (
     <>
       <PageHeader title={m.nav.opportunities} />
-      {data.some((o) => o.is_demo) && (
-        <p className="mb-5 rounded-md border border-dashed border-input px-3 py-2.5 text-sm text-muted-foreground">
-          {m.opportunities.demo}
-        </p>
-      )}
       <Tabs
         value={marche === "crypto" ? "crypto" : "bourse"}
         onValueChange={(value) => void navigate({ to: ".", search: { marche: value } })}
@@ -60,6 +56,11 @@ function OpportunitiesPage() {
           );
           return (
             <TabsContent key={market.value} value={market.value} className="mt-5">
+              {list.some((o) => o.is_demo) && (
+                <p className="mb-5 rounded-md border border-dashed border-input px-3 py-2.5 text-sm text-muted-foreground">
+                  {m.opportunities.demo}
+                </p>
+              )}
               {list.length > 0 ? (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   {list.map((o) => (
@@ -73,6 +74,7 @@ function OpportunitiesPage() {
           );
         })}
       </Tabs>
+      <AnalysisSearch />
     </>
   );
 }

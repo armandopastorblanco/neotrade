@@ -14,20 +14,67 @@ export type Database = {
   }
   public: {
     Tables: {
+      fundamental_reports: {
+        Row: {
+          comments: Json | null
+          created_at: string
+          figures: NonNullable<Json>
+          global_score: number | null
+          id: string
+          name: string
+          scores: NonNullable<Json>
+          sector: string | null
+          symbol: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          comments?: Json | null
+          created_at?: string
+          figures: NonNullable<Json>
+          global_score?: number | null
+          id?: string
+          name: string
+          scores: NonNullable<Json>
+          sector?: string | null
+          symbol: string
+          user_id?: string
+        }
+        Update: {
+          comments?: Json | null
+          created_at?: string
+          figures?: NonNullable<Json>
+          global_score?: number | null
+          id?: string
+          name?: string
+          scores?: NonNullable<Json>
+          sector?: string | null
+          symbol?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       opportunities: {
         Row: {
           asset_type: string
+          close_reason: string | null
+          closed_on: string | null
           created_at: string
           currency: string
           direction: string
+          earnings_soon: boolean
           entry_price: number
+          exchange: string | null
           horizon: string
           horizon_en: string | null
           horizon_es: string | null
           id: string
           is_demo: boolean
           name: string
+          next_earnings_on: string | null
           published_on: string
+          reward_risk: number | null
+          signal_type: string | null
           stop_price: number
           symbol: string
           target_price: number
@@ -38,17 +85,24 @@ export type Database = {
         ComputedFields: never
         Insert: {
           asset_type: string
+          close_reason?: string | null
+          closed_on?: string | null
           created_at?: string
           currency?: string
           direction: string
+          earnings_soon?: boolean
           entry_price: number
+          exchange?: string | null
           horizon: string
           horizon_en?: string | null
           horizon_es?: string | null
           id?: string
           is_demo?: boolean
           name: string
+          next_earnings_on?: string | null
           published_on?: string
+          reward_risk?: never
+          signal_type?: string | null
           stop_price: number
           symbol: string
           target_price: number
@@ -58,17 +112,24 @@ export type Database = {
         }
         Update: {
           asset_type?: string
+          close_reason?: string | null
+          closed_on?: string | null
           created_at?: string
           currency?: string
           direction?: string
+          earnings_soon?: boolean
           entry_price?: number
+          exchange?: string | null
           horizon?: string
           horizon_en?: string | null
           horizon_es?: string | null
           id?: string
           is_demo?: boolean
           name?: string
+          next_earnings_on?: string | null
           published_on?: string
+          reward_risk?: never
+          signal_type?: string | null
           stop_price?: number
           symbol?: string
           target_price?: number
@@ -108,11 +169,64 @@ export type Database = {
           },
         ]
       }
+      scan_settings: {
+        Row: {
+          atr_days: number
+          atr_multiple: number
+          breakout_days: number
+          earnings_days: number
+          id: boolean
+          long_average_days: number
+          min_reward_risk: number
+          pullback_days: number
+          pullback_percent: number
+          reward_multiple: number
+          short_average_days: number
+          updated_at: string
+          volume_days: number
+          volume_threshold: number
+        }
+        ComputedFields: never
+        Insert: {
+          atr_days?: number
+          atr_multiple?: number
+          breakout_days?: number
+          earnings_days?: number
+          id?: boolean
+          long_average_days?: number
+          min_reward_risk?: number
+          pullback_days?: number
+          pullback_percent?: number
+          reward_multiple?: number
+          short_average_days?: number
+          updated_at?: string
+          volume_days?: number
+          volume_threshold?: number
+        }
+        Update: {
+          atr_days?: number
+          atr_multiple?: number
+          breakout_days?: number
+          earnings_days?: number
+          id?: boolean
+          long_average_days?: number
+          min_reward_risk?: number
+          pullback_days?: number
+          pullback_percent?: number
+          reward_multiple?: number
+          short_average_days?: number
+          updated_at?: string
+          volume_days?: number
+          volume_threshold?: number
+        }
+        Relationships: []
+      }
       settings: {
         Row: {
           capital: number
           created_at: string
           currency: string
+          fundamental_grid: Json | null
           language: string | null
           risk_percent: number
           user_id: string
@@ -122,6 +236,7 @@ export type Database = {
           capital?: number
           created_at?: string
           currency?: string
+          fundamental_grid?: Json | null
           language?: string | null
           risk_percent?: number
           user_id?: string
@@ -130,6 +245,7 @@ export type Database = {
           capital?: number
           created_at?: string
           currency?: string
+          fundamental_grid?: Json | null
           language?: string | null
           risk_percent?: number
           user_id?: string
@@ -185,6 +301,62 @@ export type Database = {
         }
         Relationships: []
       }
+      universe: {
+        Row: {
+          benchmark: string
+          created_at: string
+          currency: string
+          exchange: string
+          id: string
+          last_bar_on: string | null
+          last_error: string | null
+          name: string
+          symbol: string
+        }
+        ComputedFields: never
+        Insert: {
+          benchmark: string
+          created_at?: string
+          currency: string
+          exchange: string
+          id?: string
+          last_bar_on?: string | null
+          last_error?: string | null
+          name: string
+          symbol: string
+        }
+        Update: {
+          benchmark?: string
+          created_at?: string
+          currency?: string
+          exchange?: string
+          id?: string
+          last_bar_on?: string | null
+          last_error?: string | null
+          name?: string
+          symbol?: string
+        }
+        Relationships: []
+      }
+      user_roles: {
+        Row: {
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
       watchlist: {
         Row: {
           asset_type: string
@@ -218,10 +390,16 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "admin"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -348,6 +526,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["admin"],
+    },
   },
 } as const

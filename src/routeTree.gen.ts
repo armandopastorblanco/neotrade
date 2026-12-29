@@ -19,6 +19,8 @@ import { Route as AuthenticatedOpportunitesRouteImport } from './routes/_authent
 import { Route as AuthenticatedReglagesRouteImport } from './routes/_authenticated/reglages'
 import { Route as AuthenticatedTableauDeBordRouteImport } from './routes/_authenticated/tableau-de-bord'
 import { Route as AuthenticatedWatchlistRouteImport } from './routes/_authenticated/watchlist'
+import { Route as AuthenticatedAnalyseSymbolRouteImport } from './routes/_authenticated/analyse.$symbol'
+import { Route as ApiWorkflowsWorkflowIdStepsRouteImport } from './routes/api/workflows/$workflowId/steps'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -72,6 +74,18 @@ const AuthenticatedWatchlistRoute = AuthenticatedWatchlistRouteImport.update({
   path: '/watchlist',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedAnalyseSymbolRoute =
+  AuthenticatedAnalyseSymbolRouteImport.update({
+    id: '/analyse/$symbol',
+    path: '/analyse/$symbol',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const ApiWorkflowsWorkflowIdStepsRoute =
+  ApiWorkflowsWorkflowIdStepsRouteImport.update({
+    id: '/api/workflows/$workflowId/steps',
+    path: '/api/workflows/$workflowId/steps',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -83,6 +97,8 @@ export interface FileRoutesByFullPath {
   '/reglages': typeof AuthenticatedReglagesRoute
   '/tableau-de-bord': typeof AuthenticatedTableauDeBordRoute
   '/watchlist': typeof AuthenticatedWatchlistRoute
+  '/analyse/$symbol': typeof AuthenticatedAnalyseSymbolRoute
+  '/api/workflows/$workflowId/steps': typeof ApiWorkflowsWorkflowIdStepsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -94,6 +110,8 @@ export interface FileRoutesByTo {
   '/reglages': typeof AuthenticatedReglagesRoute
   '/tableau-de-bord': typeof AuthenticatedTableauDeBordRoute
   '/watchlist': typeof AuthenticatedWatchlistRoute
+  '/analyse/$symbol': typeof AuthenticatedAnalyseSymbolRoute
+  '/api/workflows/$workflowId/steps': typeof ApiWorkflowsWorkflowIdStepsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -107,6 +125,8 @@ export interface FileRoutesById {
   '/_authenticated/reglages': typeof AuthenticatedReglagesRoute
   '/_authenticated/tableau-de-bord': typeof AuthenticatedTableauDeBordRoute
   '/_authenticated/watchlist': typeof AuthenticatedWatchlistRoute
+  '/_authenticated/analyse/$symbol': typeof AuthenticatedAnalyseSymbolRoute
+  '/api/workflows/$workflowId/steps': typeof ApiWorkflowsWorkflowIdStepsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -120,6 +140,8 @@ export interface FileRouteTypes {
     | '/reglages'
     | '/tableau-de-bord'
     | '/watchlist'
+    | '/analyse/$symbol'
+    | '/api/workflows/$workflowId/steps'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -131,6 +153,8 @@ export interface FileRouteTypes {
     | '/reglages'
     | '/tableau-de-bord'
     | '/watchlist'
+    | '/analyse/$symbol'
+    | '/api/workflows/$workflowId/steps'
   id:
     | '__root__'
     | '/'
@@ -143,6 +167,8 @@ export interface FileRouteTypes {
     | '/_authenticated/reglages'
     | '/_authenticated/tableau-de-bord'
     | '/_authenticated/watchlist'
+    | '/_authenticated/analyse/$symbol'
+    | '/api/workflows/$workflowId/steps'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -150,6 +176,7 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  ApiWorkflowsWorkflowIdStepsRoute: typeof ApiWorkflowsWorkflowIdStepsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -224,6 +251,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWatchlistRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/analyse/$symbol': {
+      id: '/_authenticated/analyse/$symbol'
+      path: '/analyse/$symbol'
+      fullPath: '/analyse/$symbol'
+      preLoaderRoute: typeof AuthenticatedAnalyseSymbolRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/api/workflows/$workflowId/steps': {
+      id: '/api/workflows/$workflowId/steps'
+      path: '/api/workflows/$workflowId/steps'
+      fullPath: '/api/workflows/$workflowId/steps'
+      preLoaderRoute: typeof ApiWorkflowsWorkflowIdStepsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -234,6 +275,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedReglagesRoute: typeof AuthenticatedReglagesRoute
   AuthenticatedTableauDeBordRoute: typeof AuthenticatedTableauDeBordRoute
   AuthenticatedWatchlistRoute: typeof AuthenticatedWatchlistRoute
+  AuthenticatedAnalyseSymbolRoute: typeof AuthenticatedAnalyseSymbolRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -243,6 +285,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedReglagesRoute: AuthenticatedReglagesRoute,
   AuthenticatedTableauDeBordRoute: AuthenticatedTableauDeBordRoute,
   AuthenticatedWatchlistRoute: AuthenticatedWatchlistRoute,
+  AuthenticatedAnalyseSymbolRoute: AuthenticatedAnalyseSymbolRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =
@@ -253,6 +296,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  ApiWorkflowsWorkflowIdStepsRoute: ApiWorkflowsWorkflowIdStepsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

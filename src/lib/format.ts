@@ -8,9 +8,10 @@ export function formatMoney(value: number, currency: string, signed = false): st
   }).format(value);
 }
 
-export function formatPrice(value: number): string {
+export function formatPrice(value: number, currency?: string): string {
   const digits = value !== 0 && Math.abs(value) < 1 ? 4 : 2;
   return new Intl.NumberFormat(getLocale(), {
+    ...(currency && { style: "currency", currency, currencyDisplay: "narrowSymbol" }),
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   }).format(value);

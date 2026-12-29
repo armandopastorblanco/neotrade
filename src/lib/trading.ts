@@ -3,11 +3,14 @@ import type { Lang } from "@/lib/i18n";
 export type AssetType = "action" | "etf" | "crypto";
 export type Direction = "achat" | "vente";
 export type OpportunityStatus = "nouvelle" | "suivie" | "ignoree";
+/** Kind of signal the stock scan publishes. */
+export type SignalType = "repli" | "cassure";
 export type Emotion =
   "calme" | "confiant" | "hesitant" | "stresse" | "euphorique" | "frustre" | "fomo";
 
 export const ASSET_TYPES: AssetType[] = ["action", "etf", "crypto"];
 export const DIRECTIONS: Direction[] = ["achat", "vente"];
+export const CURRENCIES = ["EUR", "USD", "CHF", "GBP"] as const;
 export const EMOTIONS: Emotion[] = [
   "calme",
   "confiant",
@@ -54,6 +57,8 @@ export interface PositionInput {
   entry: number;
   stop: number;
   wholeUnits: boolean;
+  /** How much of the prices' currency one unit of the capital's currency buys. */
+  rate?: number;
 }
 
 export interface PositionResult {
@@ -64,11 +69,15 @@ export interface PositionResult {
   direction: Direction;
 }
 
-/** Size so that hitting the stop never loses more than riskPercent of the capital. */
+/**
+ * Size so that hitting the stop never loses more than riskPercent of the capital. Amounts come
+ * back in the capital's currency.
+ */
 export function positionSize(input: PositionInput): PositionResult | null {
-  const { capital, riskPercent, entry, stop, wholeUnits } = input;
-  const distance = Math.abs(entry - stop);
-  if (capital <= 0 || riskPercent <= 0 || entry <= 0 || stop <= 0 || distance === 0) return null;
+  const { capital, riskPercent, entry, stop, wholeUnits, rate = 1 } = input;
+  const distance = Math.abs(entry - stop) / rate;
+  if (!(rate > 0) || capital <= 0 || riskPercent <= 0 || entry <= 0 || stop <= 0 || distance === 0)
+    return null;
   const maxRisk = (capital * riskPercent) / 100;
   const step = wholeUnits ? 1 : 1e6;
   // The tiny factor absorbs binary rounding (999.9999999 must give 1000), never a real unit.
@@ -77,7 +86,7 @@ export function positionSize(input: PositionInput): PositionResult | null {
     size,
     maxRisk,
     actualRisk: size * distance,
-    value: size * entry,
+    value: (size * entry) / rate,
     direction: stop < entry ? "achat" : "vente",
   };
 }

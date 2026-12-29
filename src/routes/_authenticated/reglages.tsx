@@ -5,8 +5,10 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { NumberField } from "@/components/fields";
+import { GridForm } from "@/components/grid-form";
 import { PageHeader } from "@/components/page-header";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/route-states";
+import { RulesForm } from "@/components/rules-form";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -17,26 +19,37 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
-import { saveSettings, settingsQuery } from "@/lib/data";
+import {
+  gridQuery,
+  isAdminQuery,
+  saveSettings,
+  scanSettingsQuery,
+  settingsQuery,
+} from "@/lib/data";
 import { useNumberText } from "@/hooks/use-number-text";
 import { getMessages, useI18n } from "@/lib/i18n";
 import { pageMeta } from "@/lib/page-meta";
-import { parseDecimal } from "@/lib/trading";
+import { CURRENCIES, parseDecimal } from "@/lib/trading";
 
 export const Route = createFileRoute("/_authenticated/reglages")({
   head: () => pageMeta("settings"),
-  loader: ({ context }) => context.queryClient.ensureQueryData(settingsQuery),
+  loader: ({ context: { queryClient } }) =>
+    Promise.all([
+      queryClient.ensureQueryData(settingsQuery),
+      queryClient.ensureQueryData(isAdminQuery),
+      queryClient.ensureQueryData(scanSettingsQuery),
+      queryClient.ensureQueryData(gridQuery),
+    ]),
   component: SettingsPage,
   pendingComponent: RoutePending,
   errorComponent: RouteError,
   notFoundComponent: RouteNotFound,
 });
 
-const CURRENCIES = ["EUR", "USD", "CHF", "GBP"] as const;
-
 function SettingsPage() {
   const { m, lang } = useI18n();
   const { data: settings } = useSuspenseQuery(settingsQuery);
+  const { data: isAdmin } = useSuspenseQuery(isAdminQuery);
   const { user } = Route.useRouteContext();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -111,8 +124,22 @@ function SettingsPage() {
         </Button>
       </form>
 
+      {isAdmin && (
+        <section className="mt-10 border-t pt-6">
+          <h2 className="text-lg font-semibold">{m.rules.title}</h2>
+          <p className="mt-1 mb-5 text-sm text-muted-foreground">{m.rules.intro}</p>
+          <RulesForm />
+        </section>
+      )}
+
       <section className="mt-10 border-t pt-6">
-        <h2 className="font-semibold">{m.settings.account}</h2>
+        <h2 className="text-lg font-semibold">{m.fundamentals.grid.title}</h2>
+        <p className="mt-1 mb-5 text-sm text-muted-foreground">{m.fundamentals.grid.intro}</p>
+        <GridForm />
+      </section>
+
+      <section className="mt-10 border-t pt-6">
+        <h2 className="text-lg font-semibold">{m.settings.account}</h2>
         <p className="mt-1 text-sm break-all text-muted-foreground">{user.email}</p>
         <Button variant="outline" className="mt-4" onClick={() => void signOut()}>
           <LogOut /> {m.settings.signOut}

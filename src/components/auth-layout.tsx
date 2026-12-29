@@ -15,7 +15,10 @@ export function AuthLayout({ title, children }: { title: string; children: React
           <p className="mb-10 text-4xl leading-tight font-bold tracking-tight text-balance">
             {m.auth.tagline}
           </p>
-          <PriceLadder levels={{ entry_price: 100, stop_price: 92, target_price: 124 }} />
+          <PriceLadder
+            currency="EUR"
+            levels={{ entry_price: 100, stop_price: 92, target_price: 124 }}
+          />
         </div>
         <span aria-hidden="true" />
       </aside>

@@ -3,14 +3,20 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { z } from "zod";
 
+import { AnalysisSearch } from "@/components/analysis-search";
 import { Choice, TextField } from "@/components/fields";
 import { PageHeader } from "@/components/page-header";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/route-states";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { UniverseList } from "@/components/universe-list";
 import {
   addToWatchlist,
+  isAdminQuery,
   removeFromWatchlist,
+  universeQuery,
   watchlistQuery,
   type WatchlistItem,
 } from "@/lib/data";
@@ -19,8 +25,14 @@ import { pageMeta } from "@/lib/page-meta";
 import { ASSET_TYPES, type AssetType } from "@/lib/trading";
 
 export const Route = createFileRoute("/_authenticated/watchlist")({
+  validateSearch: z.object({ liste: z.string().default("actifs").catch("actifs") }),
   head: () => pageMeta("watchlist"),
-  loader: ({ context }) => context.queryClient.ensureQueryData(watchlistQuery),
+  loader: ({ context: { queryClient } }) =>
+    Promise.all([
+      queryClient.ensureQueryData(watchlistQuery),
+      queryClient.ensureQueryData(universeQuery),
+      queryClient.ensureQueryData(isAdminQuery),
+    ]),
   component: WatchlistPage,
   pendingComponent: RoutePending,
   errorComponent: RouteError,
@@ -31,6 +43,37 @@ const isDuplicate = (error: unknown) =>
   typeof error === "object" && error !== null && "code" in error && error.code === "23505";
 
 function WatchlistPage() {
+  const { m } = useI18n();
+  const { liste } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  return (
+    <>
+      <PageHeader title={m.nav.watchlist} />
+      <Tabs
+        value={liste === "univers" ? "univers" : "actifs"}
+        onValueChange={(value) => void navigate({ to: ".", search: { liste: value } })}
+      >
+        <TabsList className="grid h-12 w-full grid-cols-2 md:inline-grid md:h-11 md:w-auto">
+          <TabsTrigger value="actifs" className="h-full min-w-0 px-2 md:px-5">
+            {m.watchlist.tabMine}
+          </TabsTrigger>
+          <TabsTrigger value="univers" className="h-full min-w-0 px-2 md:px-5">
+            {m.watchlist.tabUniverse}
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="actifs" className="mt-5">
+          <WatchedAssets />
+        </TabsContent>
+        <TabsContent value="univers" className="mt-5">
+          <UniverseList />
+        </TabsContent>
+      </Tabs>
+      <AnalysisSearch />
+    </>
+  );
+}
+
+function WatchedAssets() {
   const { m } = useI18n();
   const { data: items } = useSuspenseQuery(watchlistQuery);
   const queryClient = useQueryClient();
@@ -81,7 +124,7 @@ function WatchlistPage() {
 
   return (
     <>
-      <PageHeader title={m.nav.watchlist} description={m.watchlist.description} />
+      <p className="mb-6 text-sm text-muted-foreground">{m.watchlist.description}</p>
       <div className="grid gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-10">
         <form
           onSubmit={submit}

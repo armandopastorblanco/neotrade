@@ -1,0 +1,102 @@
+import type { Tables } from "@/integrations/supabase/types";
+import { averageTrueRange, mean, movingAverage, type Bar } from "@/lib/scan/indicators";
+import { riskReward, type Levels, type SignalType } from "@/lib/trading";
+
+export type RuleSettings = Omit<Tables<"scan_settings">, "id" | "updated_at">;
+
+/** The owner's figures, which the settings page can change. */
+export const DEFAULT_RULES: RuleSettings = {
+  long_average_days: 200,
+  short_average_days: 50,
+  pullback_days: 10,
+  pullback_percent: 2,
+  breakout_days: 252,
+  volume_days: 50,
+  volume_threshold: 1.5,
+  atr_days: 14,
+  atr_multiple: 2,
+  reward_multiple: 2,
+  min_reward_risk: 2,
+  earnings_days: 14,
+};
+
+export interface Signal extends Levels {
+  type: SignalType;
+  /** Figures behind the signal, quoted in its thesis. */
+  facts: { shortAverage: number; longAverage: number; previousHigh: number; volumeRatio: number };
+}
+
+/** Days of prices the rules need, with some room for the ATR to settle. */
+export function historyDays(r: RuleSettings): number {
+  return Math.max(
+    250,
+    r.long_average_days,
+    r.short_average_days + r.pullback_days,
+    r.breakout_days + 1,
+    r.volume_days,
+    r.atr_days * 5,
+  );
+}
+
+/** Rule 1: no new signal on a market whose index closed below its long average. */
+export function marketIsUp(index: Bar[], r: RuleSettings): boolean | null {
+  const average = movingAverage(index, r.long_average_days);
+  const last = index.at(-1);
+  return average === null || !last ? null : last.close >= average;
+}
+
+/** Whether there are enough days to apply every rule. */
+export const hasHistory = (bars: Bar[], r: RuleSettings) =>
+  bars.length >= Math.max(r.long_average_days, r.breakout_days + 1);
+
+/** Rules 2 to 5 on the latest day. A breakout wins over a pullback seen the same day. */
+export function detectSignal(bars: Bar[], r: RuleSettings): Signal | null {
+  const today = bars.at(-1);
+  const yesterday = bars.at(-2);
+  const longAverage = movingAverage(bars, r.long_average_days);
+  const shortAverage = movingAverage(bars, r.short_average_days);
+  const atr = averageTrueRange(bars, r.atr_days);
+  if (!today || !yesterday || longAverage === null || shortAverage === null || atr === null)
+    return null;
+  if (!hasHistory(bars, r)) return null;
+
+  // Rule 2: the stock itself trends upwards.
+  if (today.close <= longAverage || shortAverage <= longAverage) return null;
+
+  // Rule 3: a recent low came near the short average, and the price bounces above it.
+  const nearAverage = bars.slice(-r.pullback_days).some((bar, i, recent) => {
+    const average = movingAverage(bars, r.short_average_days, recent.length - 1 - i);
+    return average !== null && bar.low <= average * (1 + r.pullback_percent / 100);
+  });
+  const pullback = nearAverage && today.close > yesterday.high && today.close > shortAverage;
+
+  // Rule 4: a close above the previous highs, with an unusual volume.
+  const previousHigh = Math.max(...bars.slice(-r.breakout_days - 1, -1).map((b) => b.high));
+  const averageVolume = mean(bars.slice(-r.volume_days).map((b) => b.volume));
+  const volumeRatio = averageVolume > 0 ? today.volume / averageVolume : 0;
+  const breakout = today.close > previousHigh && volumeRatio > r.volume_threshold;
+
+  if (!pullback && !breakout) return null;
+
+  // Rule 5: the stop follows the volatility, the target follows the risk.
+  const risk = r.atr_multiple * atr;
+  const levels = {
+    entry_price: today.close,
+    stop_price: today.close - risk,
+    target_price: today.close + r.reward_multiple * risk,
+  };
+  if (risk <= 0 || levels.stop_price <= 0) return null;
+  if (riskReward(levels) < r.min_reward_risk - 1e-9) return null;
+  return {
+    type: breakout ? "cassure" : "repli",
+    ...levels,
+    facts: { shortAverage, longAverage, previousHigh, volumeRatio },
+  };
+}
+
+/** Rule 6: whole calendar days until the next results, compared with the limit. */
+export function earningsAreSoon(next: string | null, day: string, r: RuleSettings): boolean {
+  if (next === null) return false;
+  const days = (Date.parse(next) - Date.parse(day)) / 86_400_000;
+  return days >= 0 && days <= r.earnings_days;
+}

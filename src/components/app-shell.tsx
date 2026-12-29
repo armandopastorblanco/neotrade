@@ -41,7 +41,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <MobileMenu />
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 pt-6 pb-[calc(2.5rem+env(safe-area-inset-bottom))] md:px-8 md:pt-10 md:pb-16">
+      <main className="mx-auto max-w-6xl px-4 pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:px-8 md:pt-10 md:pb-24">
         {children}
       </main>
     </div>
