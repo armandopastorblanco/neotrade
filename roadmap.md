@@ -8,3 +8,4 @@
 - [x] Tests des calculs et vérification dans le navigateur
 - [x] Inscriptions fermées : un seul compte pour le moment
 - [x] Mobile : logo dans l'en-tête et menu burger (pages, réglages, langue)
+- [x] Fond anthracite en gris moyen, sans teinte bleutée
