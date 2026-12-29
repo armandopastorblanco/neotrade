@@ -28,3 +28,11 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- Private pages live under `src/routes/_authenticated/` and read or write through the browser Supabase client in `src/lib/data.ts`, because row-level security already limits every row to its owner.
+- Every user-owned table has a `user_id` defaulting to `auth.uid()` and an owner-only policy, because the app must open to several people without a schema change.
+- `opportunities` is a shared catalogue; each person's status lives in `opportunity_statuses`, because the same opportunity can be followed by one person and ignored by another.
+- Trading maths (P&L, statistics, position size, alerts) stays in pure functions in `src/lib/trading.ts` with tests in `src/test/trading.test.ts`, because pages must agree on the same figures.
+- The app is dark only: tokens sit in `:root` in `src/styles.css` with no `.dark` block, because there is no light theme.
