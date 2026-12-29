@@ -82,9 +82,8 @@ export const getFundamentalReport = createServerFn({ method: "POST" })
         const figures = savedFigures.data;
         const { scores, global } = scoreFigures(figures, sector, grid);
         const savedComments = commentsSchema.safeParse(saved.comments);
-        const comments = savedComments.success
-          ? savedComments.data
-          : await writeComments({ name, sector, figures }, scores);
+        // The previous AI call may have billed even when its answer was lost: do not send it again.
+        const comments = savedComments.success ? savedComments.data : null;
         const { error } = await supabase
           .from("fundamental_reports")
           .update({

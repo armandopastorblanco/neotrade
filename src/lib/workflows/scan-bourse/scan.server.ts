@@ -127,6 +127,8 @@ async function scanStock(
   if ("error" in answer) return { error: answer.error, signal: false };
   const { bars } = answer;
   const lastBar = bars.at(-1)?.date;
+  // A public holiday can leave Friday as the latest day: never republish its old signal Tuesday.
+  const expectedDay = new Date(Date.parse(day) - 86_400_000).toISOString().slice(0, 10);
 
   const { data: active, error } = await supabaseAdmin
     .from("opportunities")
@@ -149,7 +151,7 @@ async function scanStock(
   if (!hasHistory(bars, rules)) return { error: "history", signal: false, lastBar };
   const marketUp = trends[stock.benchmark] ?? null;
   if (marketUp === null) return { error: "benchmark", signal: false, lastBar };
-  const signal = marketUp ? detectSignal(bars, rules) : null;
+  const signal = marketUp && lastBar === expectedDay ? detectSignal(bars, rules) : null;
   if (!signal) return { error: null, signal: false, lastBar };
 
   const thesis = signalThesis(signal, rules);

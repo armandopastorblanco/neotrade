@@ -188,7 +188,7 @@ export async function writeComments(
     const parsed = commentsSchema.safeParse(JSON.parse(output));
     return parsed.success ? parsed.data : null;
   } catch (error) {
-    // The scores stand without the texts, which are asked again the next time the page opens.
+    // Scores stand without texts; a failed or ambiguous call is not automatically repeated.
     console.error("The comments could not be written", error);
     return null;
   }

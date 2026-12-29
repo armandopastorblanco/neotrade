@@ -355,7 +355,7 @@ export const fr = {
     dividendChange: (value: string) => `Dividende par action : ${value} sur un exercice`,
     summary: "Synthèse",
     noComments:
-      "Les commentaires n'ont pas pu être rédigés. Ils seront redemandés à la prochaine ouverture.",
+      "Les commentaires n'ont pas pu être rédigés. Les notes restent calculées à partir des chiffres.",
     dataDate: (date: string) => `Données Finnhub du ${date}, réutilisées pendant 7 jours.`,
     aiNote:
       "Commentaires rédigés par une IA à partir de ces chiffres. Ce n'est pas un conseil en investissement.",

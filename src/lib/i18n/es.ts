@@ -354,7 +354,8 @@ export const es: Messages = {
     paidAtLoss: "Pagado a pesar de una pérdida",
     dividendChange: (value) => `Dividendo por acción: ${value} en un ejercicio`,
     summary: "Síntesis",
-    noComments: "No se han podido redactar los comentarios. Se pedirán de nuevo la próxima vez.",
+    noComments:
+      "No se han podido redactar los comentarios. Las notas siguen calculadas a partir de las cifras.",
     dataDate: (date) => `Datos de Finnhub del ${date}, reutilizados durante 7 días.`,
     aiNote:
       "Comentarios redactados en francés por una IA a partir de estas cifras. No es un consejo de inversión.",
