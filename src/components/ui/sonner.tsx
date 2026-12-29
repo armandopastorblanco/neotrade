@@ -7,8 +7,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme="dark"
       position="bottom-center"
-      // Clears the bottom tab bar on phones.
-      mobileOffset={{ bottom: "calc(5rem + env(safe-area-inset-bottom))" }}
+      mobileOffset={{ bottom: "calc(1rem + env(safe-area-inset-bottom))" }}
       style={
         {
           "--normal-bg": "var(--popover)",

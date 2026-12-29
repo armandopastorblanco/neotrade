@@ -41,26 +41,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         <MobileMenu />
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-8 md:pt-10 md:pb-16">
+      <main className="mx-auto max-w-6xl px-4 pt-6 pb-[calc(2.5rem+env(safe-area-inset-bottom))] md:px-8 md:pt-10 md:pb-16">
         {children}
       </main>
-
-      <nav
-        aria-label={m.nav.main}
-        className="fixed inset-x-0 bottom-0 z-40 flex border-t bg-sidebar pb-[env(safe-area-inset-bottom)] md:hidden"
-      >
-        {TABS.map(({ to, label, short, icon: Icon }) => (
-          <Link
-            key={to}
-            to={to}
-            aria-label={m.nav[label]}
-            className="relative flex h-16 min-w-0 flex-auto flex-col items-center justify-center gap-1 text-[0.65625rem] font-medium text-muted-foreground before:absolute before:inset-x-4 before:top-0 before:h-0.5 before:rounded-b-full data-[status=active]:text-foreground data-[status=active]:before:bg-primary data-[status=active]:[&_svg]:text-primary"
-          >
-            <Icon className="size-5" aria-hidden="true" />
-            {m.nav[short]}
-          </Link>
-        ))}
-      </nav>
     </div>
   );
 }
