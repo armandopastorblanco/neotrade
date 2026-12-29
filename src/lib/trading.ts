@@ -1,39 +1,40 @@
+import type { Lang } from "@/lib/i18n";
+
 export type AssetType = "action" | "etf" | "crypto";
 export type Direction = "achat" | "vente";
 export type OpportunityStatus = "nouvelle" | "suivie" | "ignoree";
 export type Emotion =
   "calme" | "confiant" | "hesitant" | "stresse" | "euphorique" | "frustre" | "fomo";
 
-export const ASSET_TYPES: { value: AssetType; label: string }[] = [
-  { value: "action", label: "Action" },
-  { value: "etf", label: "ETF" },
-  { value: "crypto", label: "Crypto" },
+export const ASSET_TYPES: AssetType[] = ["action", "etf", "crypto"];
+export const DIRECTIONS: Direction[] = ["achat", "vente"];
+export const EMOTIONS: Emotion[] = [
+  "calme",
+  "confiant",
+  "hesitant",
+  "stresse",
+  "euphorique",
+  "frustre",
+  "fomo",
 ];
 
-export const DIRECTIONS: { value: Direction; label: string }[] = [
-  { value: "achat", label: "Achat" },
-  { value: "vente", label: "Vente" },
-];
-
-export const EMOTIONS: { value: Emotion; label: string }[] = [
-  { value: "calme", label: "Calme" },
-  { value: "confiant", label: "Confiant" },
-  { value: "hesitant", label: "Hésitant" },
-  { value: "stresse", label: "Stressé" },
-  { value: "euphorique", label: "Euphorique" },
-  { value: "frustre", label: "Frustré" },
-  { value: "fomo", label: "Peur de rater" },
-];
-
-export function labelOf<T extends string>(list: { value: T; label: string }[], value: T): string {
-  return list.find((item) => item.value === value)?.label ?? value;
-}
-
-/** Accepts French input such as "1 250,50". Returns null when it is not a number. */
-export function parseDecimal(input: string): number | null {
-  const cleaned = input.replace(/[\s\u00a0\u202f]/g, "").replace(",", ".");
-  if (!/^\d*\.?\d+$|^\d+\.$/.test(cleaned)) return null;
-  const value = Number(cleaned);
+/**
+ * Reads a typed number: "1 250,50", "1,250.50" or "1.250,50". A lone separator is a decimal one,
+ * except where the language uses it for thousands: "1,250" in English, "1.250" in Spanish.
+ */
+export function parseDecimal(input: string, lang: Lang): number | null {
+  let text = input.replace(/[\s\u00a0\u202f]/g, "");
+  const thousands = lang === "en" ? "," : lang === "es" ? "." : null;
+  const lastComma = text.lastIndexOf(",");
+  const lastDot = text.lastIndexOf(".");
+  if (lastComma >= 0 && lastDot >= 0) {
+    text = text.replaceAll(lastComma > lastDot ? "." : ",", "");
+  } else if (thousands && /^[1-9]\d{0,2}([.,]\d{3})+$/.test(text) && text.includes(thousands)) {
+    text = text.replaceAll(thousands, "");
+  }
+  text = text.replace(",", ".");
+  if (!/^\d*\.?\d+$|^\d+\.$/.test(text)) return null;
+  const value = Number(text);
   return Number.isFinite(value) ? value : null;
 }
 
@@ -177,21 +178,19 @@ export function computeStats(trades: TradeLike[], startingCapital: number): Trad
   };
 }
 
-export interface Alert {
-  id: string;
-  kind: "opportunite" | "stop" | "risque" | "serie";
-  title: string;
-  detail: string;
-  date: string;
-}
+/** Data only: the page that shows an alert writes its text in the current language. */
+export type Alert = { id: string; date: string } & (
+  | { kind: "opportunite"; symbol: string; opportunityId: string }
+  | { kind: "stop"; symbol: string }
+  | { kind: "risque"; symbol: string; share: number; limit: number }
+  | { kind: "serie"; count: number }
+);
 
 export interface AlertInput {
   opportunities: {
     id: string;
     symbol: string;
     asset_type: AssetType;
-    direction: Direction;
-    horizon: string;
     published_on: string;
     status: OpportunityStatus;
   }[];
@@ -203,8 +202,6 @@ export interface AlertInput {
 
 export const LOSING_STREAK = 3;
 
-const percent = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
-
 export function computeAlerts(input: AlertInput): Alert[] {
   const { opportunities, watchlist, trades, capital, riskPercent } = input;
   const alerts: Alert[] = [];
@@ -215,8 +212,8 @@ export function computeAlerts(input: AlertInput): Alert[] {
     alerts.push({
       id: `opportunite-${o.id}`,
       kind: "opportunite",
-      title: `${o.symbol}\u00a0: nouvelle opportunité`,
-      detail: `Actif de votre watchlist, ${o.direction === "achat" ? "à l'achat" : "à la vente"}, ${o.horizon}.`,
+      symbol: o.symbol,
+      opportunityId: o.id,
       date: o.published_on,
     });
   }
@@ -228,8 +225,7 @@ export function computeAlerts(input: AlertInput): Alert[] {
       alerts.push({
         id: `stop-${t.id}`,
         kind: "stop",
-        title: `${t.symbol}\u00a0: position sans stop`,
-        detail: "Ajoutez un stop dans le journal pour connaître votre risque.",
+        symbol: t.symbol,
         date: t.opened_on,
       });
       continue;
@@ -239,8 +235,9 @@ export function computeAlerts(input: AlertInput): Alert[] {
       alerts.push({
         id: `risque-${t.id}`,
         kind: "risque",
-        title: `${t.symbol}\u00a0: ${percent.format(share)}\u00a0% du capital en risque`,
-        detail: `Votre limite est de ${percent.format(riskPercent)}\u00a0% par trade.`,
+        symbol: t.symbol,
+        share,
+        limit: riskPercent,
         date: t.opened_on,
       });
     }
@@ -253,8 +250,7 @@ export function computeAlerts(input: AlertInput): Alert[] {
     alerts.push({
       id: "serie",
       kind: "serie",
-      title: `${streak} pertes d'affilée`,
-      detail: "Relisez vos dernières raisons d'entrée avant le prochain trade.",
+      count: streak,
       date: closed[closed.length - 1]?.trade.closed_on ?? "",
     });
   }

@@ -11,18 +11,19 @@ import { RouteError, RouteNotFound, RoutePending } from "@/components/route-stat
 import { Button } from "@/components/ui/button";
 import {
   opportunitiesQuery,
+  opportunityText,
   settingsQuery,
   tradesQuery,
   watchlistQuery,
   type Opportunity,
 } from "@/lib/data";
 import { formatDate, formatMoney, formatNumber, formatPercent, todayISO } from "@/lib/format";
+import { getLocale, useI18n, type Lang, type Messages } from "@/lib/i18n";
 import { pageMeta } from "@/lib/page-meta";
 import { computeAlerts, computeStats, openRisk, riskReward, type Alert } from "@/lib/trading";
 
 export const Route = createFileRoute("/_authenticated/tableau-de-bord")({
-  head: () =>
-    pageMeta("Tableau de bord", "Résumé du portefeuille, opportunités du jour et alertes."),
+  head: () => pageMeta("dashboard"),
   loader: ({ context: { queryClient } }) =>
     Promise.all([
       queryClient.ensureQueryData(opportunitiesQuery),
@@ -44,6 +45,7 @@ const ALERT_ICONS: Record<Alert["kind"], typeof Target> = {
 };
 
 function DashboardPage() {
+  const { m, lang } = useI18n();
   const [{ data: opportunities }, { data: watchlist }, { data: trades }, { data: settings }] =
     useSuspenseQueries({
       queries: [opportunitiesQuery, watchlistQuery, tradesQuery, settingsQuery],
@@ -54,6 +56,7 @@ function DashboardPage() {
   const open = trades.filter((t) => t.exit_price === null);
   const exposure = open.reduce((sum, t) => sum + t.entry_price * t.size, 0);
   const risk = open.reduce((sum, t) => sum + (openRisk(t) ?? 0), 0);
+  const withoutStop = open.filter((t) => openRisk(t) === null).length;
   const money = (value: number, signed = false) => formatMoney(value, settings.currency, signed);
 
   const alerts = computeAlerts({
@@ -68,7 +71,7 @@ function DashboardPage() {
   const today = active.filter((o) => o.published_on === todayISO());
   const shown = (today.length > 0 ? today : active).slice(0, 4);
 
-  const dateLabel = new Date().toLocaleDateString("fr-FR", {
+  const dateLabel = new Date().toLocaleDateString(getLocale(), {
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -77,7 +80,7 @@ function DashboardPage() {
   return (
     <>
       <PageHeader
-        title="Tableau de bord"
+        title={m.nav.dashboard}
         description={dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1)}
       />
 
@@ -87,7 +90,7 @@ function DashboardPage() {
           className="rounded-xl border bg-card p-4 md:p-6 lg:col-span-2"
         >
           <h2 id="portefeuille" className="text-sm font-medium text-muted-foreground">
-            Capital actuel
+            {m.dashboard.capital}
           </h2>
           {settings.capital > 0 ? (
             <div className="grid gap-5 lg:grid-cols-2 lg:items-end lg:gap-10">
@@ -97,49 +100,48 @@ function DashboardPage() {
                 </p>
                 <p className="mt-2 text-sm text-muted-foreground">
                   <span
-                    className={`font-mono font-semibold tabular-nums ${
+                    className={`font-semibold tabular-nums ${
                       stats.realized < 0 ? "text-loss" : stats.realized > 0 ? "text-gain" : ""
                     }`}
                   >
                     {money(stats.realized, true)} (
                     {formatPercent((stats.realized / settings.capital) * 100, true)})
                   </span>{" "}
-                  sur les trades clôturés
+                  {m.dashboard.onClosed}
                 </p>
               </div>
               {stats.closedCount > 0 ? (
                 <EquityCurve points={stats.equity} />
               ) : (
-                <p className="text-sm text-muted-foreground">
-                  La courbe de votre capital s'affichera après votre premier trade clôturé.
-                </p>
+                <p className="text-sm text-muted-foreground">{m.dashboard.curveLater}</p>
               )}
             </div>
           ) : (
             <div className="mt-2">
-              <p className="max-w-prose">
-                Indiquez votre capital de départ pour suivre votre performance et votre risque.
-              </p>
+              <p className="max-w-prose">{m.dashboard.noCapital}</p>
               <Button asChild className="mt-4">
-                <Link to="/reglages">Renseigner mon capital</Link>
+                <Link to="/reglages">{m.dashboard.setCapital}</Link>
               </Button>
             </div>
           )}
           <dl className="mt-6 grid grid-cols-3 gap-3 border-t pt-4">
-            <Figure label="Positions ouvertes">{open.length}</Figure>
-            <Figure label="Montant investi">{money(exposure)}</Figure>
-            <Figure label="Risque ouvert">{money(risk)}</Figure>
+            <Figure label={m.dashboard.openPositions}>{open.length}</Figure>
+            <Figure label={m.dashboard.invested}>{money(exposure)}</Figure>
+            <Figure label={m.dashboard.openRisk}>
+              {(withoutStop < open.length || open.length === 0) && <>{money(risk)} </>}
+              {withoutStop > 0 && (
+                <span className="text-xs text-loss">{m.dashboard.withoutStop(withoutStop)}</span>
+              )}
+            </Figure>
           </dl>
         </section>
 
         <section aria-labelledby="opportunites-jour">
-          <SectionTitle id="opportunites-jour" to="/opportunites" linkLabel="Toutes">
-            Opportunités du jour
+          <SectionTitle id="opportunites-jour" to="/opportunites" linkLabel={m.dashboard.all}>
+            {m.dashboard.todayOpportunities}
           </SectionTitle>
           {today.length === 0 && shown.length > 0 && (
-            <p className="mb-3 text-sm text-muted-foreground">
-              Rien de nouveau aujourd'hui. Voici les plus récentes.
-            </p>
+            <p className="mb-3 text-sm text-muted-foreground">{m.dashboard.nothingToday}</p>
           )}
           {shown.length > 0 ? (
             <ul className="space-y-3">
@@ -150,22 +152,23 @@ function DashboardPage() {
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-muted-foreground">Aucune opportunité à afficher.</p>
+            <p className="text-sm text-muted-foreground">{m.dashboard.noOpportunity}</p>
           )}
         </section>
 
         <section aria-labelledby="alertes">
-          <SectionTitle id="alertes">Alertes récentes</SectionTitle>
+          <SectionTitle id="alertes">{m.dashboard.alerts}</SectionTitle>
           {alerts.length > 0 ? (
             <ul className="divide-y border-y">
               {alerts.map((alert) => {
                 const Icon = ALERT_ICONS[alert.kind];
+                const text = alertText(alert, opportunities, m, lang);
                 return (
                   <li key={alert.id}>
                     <Link
                       to={alert.kind === "opportunite" ? "/opportunites" : "/journal"}
                       {...(alert.kind === "opportunite" && {
-                        search: { marche: marketOf(opportunities, alert) },
+                        search: { marche: marketOf(opportunities, alert.opportunityId) },
                       })}
                       className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-3 py-3.5"
                     >
@@ -174,8 +177,8 @@ function DashboardPage() {
                         aria-hidden="true"
                       />
                       <span className="min-w-0">
-                        <span className="block font-medium">{alert.title}</span>
-                        <span className="block text-sm text-muted-foreground">{alert.detail}</span>
+                        <span className="block font-medium">{text.title}</span>
+                        <span className="block text-sm text-muted-foreground">{text.detail}</span>
                       </span>
                       <span className="text-xs text-muted-foreground">
                         {formatDate(alert.date)}
@@ -186,10 +189,7 @@ function DashboardPage() {
               })}
             </ul>
           ) : (
-            <p className="text-sm text-muted-foreground">
-              Aucune alerte. Vous verrez ici les opportunités sur vos actifs suivis, les positions
-              sans stop et les trades trop risqués.
-            </p>
+            <p className="text-sm text-muted-foreground">{m.dashboard.noAlert}</p>
           )}
         </section>
       </div>
@@ -197,8 +197,36 @@ function DashboardPage() {
   );
 }
 
-function marketOf(opportunities: Opportunity[], alert: Alert): string {
-  const match = opportunities.find((o) => alert.id === `opportunite-${o.id}`);
+function alertText(
+  alert: Alert,
+  opportunities: Opportunity[],
+  m: Messages,
+  lang: Lang,
+): { title: string; detail: string } {
+  switch (alert.kind) {
+    case "opportunite": {
+      const match = opportunities.find((o) => o.id === alert.opportunityId);
+      return {
+        title: m.alerts.opportunity(alert.symbol),
+        detail: match
+          ? m.alerts.opportunityDetail(match.direction, opportunityText(match, lang).horizon)
+          : "",
+      };
+    }
+    case "stop":
+      return { title: m.alerts.noStop(alert.symbol), detail: m.alerts.noStopDetail };
+    case "risque":
+      return {
+        title: m.alerts.risk(alert.symbol, formatPercent(alert.share)),
+        detail: m.alerts.riskDetail(formatPercent(alert.limit)),
+      };
+    case "serie":
+      return { title: m.alerts.streak(alert.count), detail: m.alerts.streakDetail };
+  }
+}
+
+function marketOf(opportunities: Opportunity[], opportunityId: string): string {
+  const match = opportunities.find((o) => o.id === opportunityId);
   return match?.asset_type === "crypto" ? "crypto" : "bourse";
 }
 
@@ -221,7 +249,7 @@ function SectionTitle({
       {to && (
         <Link
           to={to}
-          className="-my-2 inline-flex items-center gap-1 py-2 text-sm font-medium text-primary underline-offset-4 hover:underline"
+          className="-my-2 inline-flex shrink-0 items-center gap-1 py-2 text-sm font-medium text-primary underline-offset-4 hover:underline"
         >
           {linkLabel}
           <ArrowRight className="size-4" aria-hidden="true" />
@@ -235,12 +263,13 @@ function Figure({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col justify-between">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="mt-1 font-mono text-sm font-semibold tabular-nums md:text-lg">{children}</dd>
+      <dd className="mt-1 text-sm font-semibold tabular-nums md:text-lg">{children}</dd>
     </div>
   );
 }
 
 function OpportunityRow({ opportunity: o }: { opportunity: Opportunity }) {
+  const { m } = useI18n();
   return (
     <Link
       to="/opportunites"
@@ -254,10 +283,10 @@ function OpportunityRow({ opportunity: o }: { opportunity: Opportunity }) {
         </span>
         <span className="flex items-center gap-3">
           <span className="text-right">
-            <span className="block font-mono font-semibold tabular-nums">
+            <span className="block font-semibold tabular-nums">
               {formatNumber(riskReward(o), 1)}
             </span>
-            <span className="block text-xs text-muted-foreground">gain/risque</span>
+            <span className="block text-xs text-muted-foreground">{m.dashboard.rewardRisk}</span>
           </span>
           <DirectionTag direction={o.direction} />
         </span>

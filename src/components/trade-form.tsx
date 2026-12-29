@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { saveTrade, tradesQuery, type Trade, type TradeInput } from "@/lib/data";
 import { formatMoney, toInput, todayISO } from "@/lib/format";
+import { getMessages, useI18n, type Lang, type Messages } from "@/lib/i18n";
 import {
   DIRECTIONS,
   EMOTIONS,
@@ -53,26 +54,29 @@ function initialState(trade: Trade | null): FormState {
   };
 }
 
-function validate(form: FormState): { errors: Errors; values: TradeInput | null } {
+function validate(
+  form: FormState,
+  lang: Lang,
+  m: Messages["trade"],
+): { errors: Errors; values: TradeInput | null } {
   const errors: Errors = {};
   const symbol = form.symbol.trim().toUpperCase();
   const reason = form.reason.trim();
-  const entry = parseDecimal(form.entry);
-  const size = parseDecimal(form.size);
-  const stop = form.stop.trim() ? parseDecimal(form.stop) : null;
-  const exit = form.exit.trim() ? parseDecimal(form.exit) : null;
+  const entry = parseDecimal(form.entry, lang);
+  const size = parseDecimal(form.size, lang);
+  const stop = form.stop.trim() ? parseDecimal(form.stop, lang) : null;
+  const exit = form.exit.trim() ? parseDecimal(form.exit, lang) : null;
 
-  if (!symbol) errors.symbol = "Indiquez l'actif.";
-  if (!entry) errors.entry = "Indiquez un prix supérieur à 0.";
-  if (!size) errors.size = "Indiquez une taille supérieure à 0.";
-  if (form.stop.trim() && !stop) errors.stop = "Ce prix n'est pas valide.";
-  if (form.exit.trim() && exit === null) errors.exit = "Ce prix n'est pas valide.";
-  if (!form.openedOn) errors.openedOn = "Indiquez la date d'ouverture.";
-  if (exit !== null && !form.closedOn) errors.closedOn = "Indiquez la date de clôture.";
-  else if (exit !== null && form.closedOn < form.openedOn)
-    errors.closedOn = "La clôture précède l'ouverture.";
-  if (!reason) errors.reason = "Notez pourquoi vous avez pris ce trade.";
-  if (!form.emotion) errors.emotion = "Choisissez l'émotion dominante.";
+  if (!symbol) errors.symbol = m.needAsset;
+  if (!entry) errors.entry = m.needEntry;
+  if (!size) errors.size = m.needSize;
+  if (form.stop.trim() && !stop) errors.stop = m.badPrice;
+  if (form.exit.trim() && exit === null) errors.exit = m.badPrice;
+  if (!form.openedOn) errors.openedOn = m.needOpenedOn;
+  if (exit !== null && !form.closedOn) errors.closedOn = m.needClosedOn;
+  else if (exit !== null && form.closedOn < form.openedOn) errors.closedOn = m.closedBeforeOpened;
+  if (!reason) errors.reason = m.needReason;
+  if (!form.emotion) errors.emotion = m.needEmotion;
 
   if (Object.keys(errors).length > 0 || !entry || !size || !form.emotion)
     return { errors, values: null };
@@ -102,14 +106,13 @@ export function TradeDialog({
   currency: string;
   onClose: () => void;
 }) {
+  const { m } = useI18n();
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{trade ? `Modifier ${trade.symbol}` : "Nouveau trade"}</DialogTitle>
-          <DialogDescription>
-            Laissez la sortie vide tant que la position est ouverte.
-          </DialogDescription>
+          <DialogTitle>{trade ? m.trade.editTitle(trade.symbol) : m.journal.newTrade}</DialogTitle>
+          <DialogDescription>{m.trade.help}</DialogDescription>
         </DialogHeader>
         <TradeForm trade={trade} currency={currency} onDone={onClose} />
       </DialogContent>
@@ -126,6 +129,7 @@ function TradeForm({
   currency: string;
   onDone: () => void;
 }) {
+  const { m, lang } = useI18n();
   const queryClient = useQueryClient();
   const reasonId = useId();
   const [form, setForm] = useState(() => initialState(trade));
@@ -141,22 +145,22 @@ function TradeForm({
     mutationFn: saveTrade,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: tradesQuery.queryKey });
-      toast.success(trade ? "Trade modifié" : "Trade enregistré");
+      toast.success(trade ? m.trade.edited : m.trade.saved);
       onDone();
     },
-    onError: () => toast.error("Le trade n'a pas été enregistré. Réessayez."),
+    onError: () => toast.error(getMessages().trade.failed),
   });
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const result = validate(form);
+    const result = validate(form, lang, m.trade);
     setErrors(result.errors);
     if (result.values) save.mutate({ id: trade?.id ?? null, values: result.values });
   }
 
-  const entry = parseDecimal(form.entry);
-  const exit = parseDecimal(form.exit);
-  const size = parseDecimal(form.size);
+  const entry = parseDecimal(form.entry, lang);
+  const exit = parseDecimal(form.exit, lang);
+  const size = parseDecimal(form.size, lang);
   const pnl =
     entry && size && exit !== null
       ? tradePnl({ direction: form.direction, entry_price: entry, exit_price: exit, size })
@@ -165,7 +169,7 @@ function TradeForm({
   return (
     <form onSubmit={submit} noValidate className="space-y-5">
       <TextField
-        label="Actif"
+        label={m.trade.asset}
         placeholder="AI, CW8, BTC…"
         maxLength={20}
         autoCapitalize="characters"
@@ -175,42 +179,50 @@ function TradeForm({
         error={errors.symbol}
       />
       <Choice
-        label="Sens"
+        label={m.trade.direction}
         options={DIRECTIONS}
+        labels={m.direction}
         value={form.direction}
         onChange={set("direction")}
       />
       <div className="grid grid-cols-2 gap-4">
         <NumberField
-          label="Prix d'entrée"
+          label={m.trade.entryPrice}
           value={form.entry}
           onChange={set("entry")}
           error={errors.entry}
         />
-        <NumberField label="Taille" value={form.size} onChange={set("size")} error={errors.size} />
         <NumberField
-          label="Stop (facultatif)"
+          label={m.trade.size}
+          value={form.size}
+          onChange={set("size")}
+          error={errors.size}
+        />
+        <NumberField
+          label={m.trade.stop}
           value={form.stop}
           onChange={set("stop")}
           error={errors.stop}
         />
         <NumberField
-          label="Prix de sortie"
+          label={m.trade.exitPrice}
           value={form.exit}
           onChange={set("exit")}
           error={errors.exit}
         />
         <TextField
-          label="Ouvert le"
+          label={m.trade.openedOn}
           type="date"
+          className="col-span-2 sm:col-span-1"
           value={form.openedOn}
           onChange={set("openedOn")}
           error={errors.openedOn}
         />
         {form.exit.trim() && (
           <TextField
-            label="Clôturé le"
+            label={m.trade.closedOn}
             type="date"
+            className="col-span-2 sm:col-span-1"
             value={form.closedOn}
             onChange={set("closedOn")}
             error={errors.closedOn}
@@ -219,21 +231,19 @@ function TradeForm({
       </div>
       {pnl !== null && (
         <p className="text-sm">
-          Résultat{" "}
-          <span
-            className={`font-mono font-semibold tabular-nums ${pnl < 0 ? "text-loss" : "text-gain"}`}
-          >
+          {m.trade.result}{" "}
+          <span className={`font-semibold tabular-nums ${pnl < 0 ? "text-loss" : "text-gain"}`}>
             {formatMoney(pnl, currency, true)}
           </span>
         </p>
       )}
       <div className="space-y-2">
-        <Label htmlFor={reasonId}>Raison</Label>
+        <Label htmlFor={reasonId}>{m.trade.reason}</Label>
         <Textarea
           id={reasonId}
           rows={3}
           maxLength={1000}
-          placeholder="Ce qui vous a décidé à entrer"
+          placeholder={m.trade.reasonPlaceholder}
           value={form.reason}
           onChange={(e) => set("reason")(e.target.value)}
           aria-invalid={errors.reason ? true : undefined}
@@ -241,15 +251,16 @@ function TradeForm({
         {errors.reason && <FieldError>{errors.reason}</FieldError>}
       </div>
       <Choice
-        label="Émotion"
+        label={m.trade.emotion}
         options={EMOTIONS}
+        labels={m.emotion}
         value={form.emotion}
         onChange={set("emotion")}
         error={errors.emotion}
         wrap
       />
       <Button type="submit" className="w-full" disabled={save.isPending}>
-        {save.isPending ? "Enregistrement…" : "Enregistrer le trade"}
+        {save.isPending ? m.common.saving : m.trade.submit}
       </Button>
     </form>
   );

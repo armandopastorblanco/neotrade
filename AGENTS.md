@@ -35,4 +35,6 @@ use the editor.
 - Every user-owned table has a `user_id` defaulting to `auth.uid()` and an owner-only policy, because the app must open to several people without a schema change.
 - `opportunities` is a shared catalogue; each person's status lives in `opportunity_statuses`, because the same opportunity can be followed by one person and ignored by another.
 - Trading maths (P&L, statistics, position size, alerts) stays in pure functions in `src/lib/trading.ts` with tests in `src/test/trading.test.ts`, because pages must agree on the same figures.
+- Every visible text comes from `src/lib/i18n/` (`fr.ts` is the typed source, `en.ts` and `es.ts` follow it) through `useI18n()`, and number fields use `useNumberText`, because a missing translation must fail the typecheck and separators differ by language.
+- Whether sign-ups are open is set twice, in the auth settings and in `src/lib/config.ts`, because the form must not offer what the server refuses.
 - The app is dark only: tokens sit in `:root` in `src/styles.css` with no `.dark` block, because there is no light theme.

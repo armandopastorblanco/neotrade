@@ -73,11 +73,16 @@ it("calcule le ratio gain/risque dans les deux sens", () => {
   expect(riskReward({ entry_price: 100, stop_price: 110, target_price: 80 })).toBe(2);
 });
 
-it("lit les nombres saisis à la française", () => {
-  expect(parseDecimal("1 250,50")).toBe(1250.5);
-  expect(parseDecimal("0.5")).toBe(0.5);
-  expect(parseDecimal("abc")).toBeNull();
-  expect(parseDecimal("")).toBeNull();
+it("lit les nombres selon la langue choisie", () => {
+  expect(parseDecimal("1 250,50", "fr")).toBe(1250.5);
+  expect(parseDecimal("1.250", "fr")).toBe(1.25);
+  expect(parseDecimal("1,250", "en")).toBe(1250);
+  expect(parseDecimal("1,250.50", "en")).toBe(1250.5);
+  expect(parseDecimal("0,512", "en")).toBe(0.512);
+  expect(parseDecimal("1.250", "es")).toBe(1250);
+  expect(parseDecimal("1.250,50", "es")).toBe(1250.5);
+  expect(parseDecimal("abc", "fr")).toBeNull();
+  expect(parseDecimal("", "fr")).toBeNull();
 });
 
 it("une vente gagne quand le prix baisse", () => {

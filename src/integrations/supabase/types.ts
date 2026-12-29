@@ -22,6 +22,8 @@ export type Database = {
           direction: string
           entry_price: number
           horizon: string
+          horizon_en: string | null
+          horizon_es: string | null
           id: string
           is_demo: boolean
           name: string
@@ -30,6 +32,8 @@ export type Database = {
           symbol: string
           target_price: number
           thesis: string
+          thesis_en: string | null
+          thesis_es: string | null
         }
         ComputedFields: never
         Insert: {
@@ -39,6 +43,8 @@ export type Database = {
           direction: string
           entry_price: number
           horizon: string
+          horizon_en?: string | null
+          horizon_es?: string | null
           id?: string
           is_demo?: boolean
           name: string
@@ -47,6 +53,8 @@ export type Database = {
           symbol: string
           target_price: number
           thesis: string
+          thesis_en?: string | null
+          thesis_es?: string | null
         }
         Update: {
           asset_type?: string
@@ -55,6 +63,8 @@ export type Database = {
           direction?: string
           entry_price?: number
           horizon?: string
+          horizon_en?: string | null
+          horizon_es?: string | null
           id?: string
           is_demo?: boolean
           name?: string
@@ -63,6 +73,8 @@ export type Database = {
           symbol?: string
           target_price?: number
           thesis?: string
+          thesis_en?: string | null
+          thesis_es?: string | null
         }
         Relationships: []
       }
@@ -101,6 +113,7 @@ export type Database = {
           capital: number
           created_at: string
           currency: string
+          language: string | null
           risk_percent: number
           user_id: string
         }
@@ -109,6 +122,7 @@ export type Database = {
           capital?: number
           created_at?: string
           currency?: string
+          language?: string | null
           risk_percent?: number
           user_id?: string
         }
@@ -116,6 +130,7 @@ export type Database = {
           capital?: number
           created_at?: string
           currency?: string
+          language?: string | null
           risk_percent?: number
           user_id?: string
         }

@@ -32,8 +32,7 @@
  */
 
 @theme inline {
-  --font-sans: "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Spline Sans Mono", ui-monospace, monospace;
+  --font-sans: "Encode Sans Expanded", ui-sans-serif, system-ui, sans-serif;
   --color-gain: var(--gain);
   --color-loss: var(--loss);
   --font-google: "Google Sans", var(--font-sans);

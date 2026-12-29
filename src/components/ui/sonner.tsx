@@ -6,7 +6,17 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       theme="dark"
-      position="top-center"
+      position="bottom-center"
+      // Clears the bottom tab bar on phones.
+      mobileOffset={{ bottom: "calc(5rem + env(safe-area-inset-bottom))" }}
+      style={
+        {
+          "--normal-bg": "var(--popover)",
+          "--normal-text": "var(--popover-foreground)",
+          "--normal-border": "var(--border)",
+          fontFamily: "var(--font-sans)",
+        } as React.CSSProperties
+      }
       className="toaster group"
       toastOptions={{
         classNames: {

@@ -1,4 +1,7 @@
-export function pageMeta(title: string, description: string) {
+import { getMessages, type Messages } from "@/lib/i18n";
+
+export function pageMeta(page: keyof Messages["meta"]) {
+  const { title, description } = getMessages().meta[page];
   const full = `${title} | NeoTrade`;
   return {
     meta: [

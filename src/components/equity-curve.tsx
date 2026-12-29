@@ -1,4 +1,7 @@
+import { useI18n } from "@/lib/i18n";
+
 export function EquityCurve({ points }: { points: number[] }) {
+  const { m } = useI18n();
   const min = Math.min(...points);
   const max = Math.max(...points);
   const range = max - min || 1;
@@ -16,7 +19,7 @@ export function EquityCurve({ points }: { points: number[] }) {
       preserveAspectRatio="none"
       className="h-24 w-full md:h-32"
       role="img"
-      aria-label="Évolution du capital après chaque trade clôturé"
+      aria-label={m.dashboard.curveLabel}
     >
       <path d={`${path} L100 40 L0 40 Z`} className="fill-primary/12" />
       <path

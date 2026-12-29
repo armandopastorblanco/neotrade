@@ -1,5 +1,7 @@
+import { getLocale, getMessages } from "@/lib/i18n";
+
 export function formatMoney(value: number, currency: string, signed = false): string {
-  return new Intl.NumberFormat("fr-FR", {
+  return new Intl.NumberFormat(getLocale(), {
     style: "currency",
     currency,
     signDisplay: signed ? "exceptZero" : "auto",
@@ -8,20 +10,20 @@ export function formatMoney(value: number, currency: string, signed = false): st
 
 export function formatPrice(value: number): string {
   const digits = value !== 0 && Math.abs(value) < 1 ? 4 : 2;
-  return new Intl.NumberFormat("fr-FR", {
+  return new Intl.NumberFormat(getLocale(), {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   }).format(value);
 }
 
 export function formatNumber(value: number, maximumFractionDigits = 2): string {
-  return new Intl.NumberFormat("fr-FR", { maximumFractionDigits }).format(value);
+  return new Intl.NumberFormat(getLocale(), { maximumFractionDigits }).format(value);
 }
 
 export function formatPercent(value: number, signed = false): string {
-  return new Intl.NumberFormat("fr-FR", {
+  return new Intl.NumberFormat(getLocale(), {
     style: "percent",
-    maximumFractionDigits: 1,
+    maximumFractionDigits: 2,
     signDisplay: signed ? "exceptZero" : "auto",
   }).format(value / 100);
 }
@@ -29,9 +31,10 @@ export function formatPercent(value: number, signed = false): string {
 /** A number as the user would type it in a field. */
 export function toInput(value: number | null | undefined): string {
   if (value === null || value === undefined) return "";
-  return new Intl.NumberFormat("fr-FR", { useGrouping: false, maximumFractionDigits: 8 }).format(
-    value,
-  );
+  return new Intl.NumberFormat(getLocale(), {
+    useGrouping: false,
+    maximumFractionDigits: 8,
+  }).format(value);
 }
 
 /** Today in the user's own time zone, as YYYY-MM-DD. */
@@ -40,8 +43,8 @@ export function todayISO(): string {
 }
 
 export function formatDate(iso: string): string {
-  if (iso === todayISO()) return "Aujourd'hui";
-  return new Date(`${iso}T00:00:00`).toLocaleDateString("fr-FR", {
+  if (iso === todayISO()) return getMessages().common.today;
+  return new Date(`${iso}T00:00:00`).toLocaleDateString(getLocale(), {
     day: "numeric",
     month: "short",
     ...(iso.slice(0, 4) === todayISO().slice(0, 4) ? {} : { year: "numeric" as const }),

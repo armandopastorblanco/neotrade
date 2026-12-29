@@ -73,13 +73,15 @@ export function NumberField(props: React.ComponentProps<typeof TextField>) {
 export function Choice<T extends string>({
   label,
   options,
+  labels,
   value,
   onChange,
   error,
   wrap = false,
 }: {
   label: string;
-  options: { value: T; label: string }[];
+  options: T[];
+  labels: Record<T, string>;
   value: T | null;
   onChange: (value: T) => void;
   error?: string | undefined;
@@ -92,7 +94,7 @@ export function Choice<T extends string>({
       <div className={cn("flex gap-2", wrap && "flex-wrap")}>
         {options.map((option) => (
           <label
-            key={option.value}
+            key={option}
             className={cn(
               "flex h-11 cursor-pointer items-center justify-center rounded-md border border-input px-3 text-sm font-medium transition-colors has-checked:border-primary has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background md:h-10",
               !wrap && "flex-1",
@@ -101,12 +103,12 @@ export function Choice<T extends string>({
             <input
               type="radio"
               name={name}
-              value={option.value}
-              checked={value === option.value}
-              onChange={() => onChange(option.value)}
+              value={option}
+              checked={value === option}
+              onChange={() => onChange(option)}
               className="sr-only"
             />
-            {option.label}
+            {labels[option]}
           </label>
         ))}
       </div>

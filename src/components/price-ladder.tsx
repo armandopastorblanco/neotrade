@@ -1,8 +1,10 @@
 import { formatPercent, formatPrice } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
 import type { Levels } from "@/lib/trading";
 
 /** Stop, entry and target on one line, to scale: the green part is what the risk buys. */
 export function PriceLadder({ levels, compact = false }: { levels: Levels; compact?: boolean }) {
+  const { m } = useI18n();
   const { entry_price, stop_price, target_price } = levels;
   const risk = Math.abs(entry_price - stop_price);
   const reward = Math.abs(target_price - entry_price);
@@ -22,10 +24,15 @@ export function PriceLadder({ levels, compact = false }: { levels: Levels; compa
       </div>
       {!compact && (
         <dl className="mt-3 grid grid-cols-3 gap-2 text-sm">
-          <Level label="Stop" price={stop_price} note={change(stop_price)} tone="text-loss" />
-          <Level label="Entrée" price={entry_price} className="text-center" />
           <Level
-            label="Objectif"
+            label={m.levels.stop}
+            price={stop_price}
+            note={change(stop_price)}
+            tone="text-loss"
+          />
+          <Level label={m.levels.entry} price={entry_price} className="text-center" />
+          <Level
+            label={m.levels.target}
             price={target_price}
             note={change(target_price)}
             tone="text-gain"
@@ -54,8 +61,8 @@ function Level({
     <div className={className}>
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd>
-        <span className="block font-mono font-medium tabular-nums">{formatPrice(price)}</span>
-        {note && <span className={`block font-mono text-xs tabular-nums ${tone}`}>{note}</span>}
+        <span className="block font-medium tabular-nums">{formatPrice(price)}</span>
+        {note && <span className={`block text-xs tabular-nums ${tone}`}>{note}</span>}
       </dd>
     </div>
   );

@@ -21,11 +21,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { deleteTrade, settingsQuery, tradesQuery, type Trade } from "@/lib/data";
 import { formatDate, formatMoney, formatNumber, formatPercent, formatPrice } from "@/lib/format";
+import { getMessages, useI18n } from "@/lib/i18n";
 import { pageMeta } from "@/lib/page-meta";
-import { computeStats, EMOTIONS, labelOf, tradePnl } from "@/lib/trading";
+import { computeStats, tradePnl } from "@/lib/trading";
 
 export const Route = createFileRoute("/_authenticated/journal")({
-  head: () => pageMeta("Journal", "Vos trades, leurs raisons et vos statistiques."),
+  head: () => pageMeta("journal"),
   loader: ({ context: { queryClient } }) =>
     Promise.all([
       queryClient.ensureQueryData(tradesQuery),
@@ -40,6 +41,7 @@ export const Route = createFileRoute("/_authenticated/journal")({
 const PAGE = 30;
 
 function JournalPage() {
+  const { m } = useI18n();
   const [{ data: trades }, { data: settings }] = useSuspenseQueries({
     queries: [tradesQuery, settingsQuery],
   });
@@ -54,47 +56,47 @@ function JournalPage() {
     mutationFn: deleteTrade,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: tradesQuery.queryKey });
-      toast("Trade supprimé");
+      toast(getMessages().journal.deleted);
     },
-    onError: () => toast.error("La suppression a échoué. Réessayez."),
+    onError: () => toast.error(getMessages().common.deleteFailed),
   });
 
   return (
     <>
       <PageHeader
-        title="Journal"
+        title={m.nav.journal}
         action={
           <Button onClick={() => setEditing("new")}>
-            <Plus /> Nouveau trade
+            <Plus /> {m.journal.newTrade}
           </Button>
         }
       />
 
-      <section aria-label="Statistiques" className="mb-8">
+      <section aria-label={m.journal.stats} className="mb-8">
         <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border lg:grid-cols-4">
           <Stat
-            label="Taux de réussite"
+            label={m.journal.winRate}
             value={stats.winRate === null ? "–" : formatPercent(stats.winRate)}
-            note={`${stats.closedCount} ${stats.closedCount > 1 ? "trades clôturés" : "trade clôturé"}`}
+            note={m.journal.closedCount(stats.closedCount)}
           />
           <Stat
-            label="Gain moyen"
+            label={m.journal.averageGain}
             value={stats.averageGain === null ? "–" : money(stats.averageGain, true)}
             tone={stats.averageGain === null ? "" : "text-gain"}
           />
           <Stat
-            label="Perte moyenne"
+            label={m.journal.averageLoss}
             value={stats.averageLoss === null ? "–" : money(stats.averageLoss, true)}
             tone={stats.averageLoss === null ? "" : "text-loss"}
           />
           <Stat
-            label="Drawdown maximal"
+            label={m.journal.drawdown}
             value={
               stats.closedCount === 0
                 ? "–"
                 : stats.drawdownPercent === null
-                  ? money(-stats.drawdown)
-                  : formatPercent(-stats.drawdownPercent)
+                  ? money(stats.drawdown > 0 ? -stats.drawdown : 0)
+                  : formatPercent(stats.drawdown > 0 ? -stats.drawdownPercent : 0)
             }
             tone={stats.drawdown > 0 ? "text-loss" : ""}
             note={
@@ -108,7 +110,7 @@ function JournalPage() {
 
       {trades.length > 0 ? (
         <>
-          <ul aria-label="Trades" className="grid gap-3 lg:grid-cols-2">
+          <ul aria-label={m.journal.list} className="grid gap-3 lg:grid-cols-2">
             {trades.slice(0, visible).map((t) => (
               <li key={t.id}>
                 <TradeCard
@@ -126,15 +128,12 @@ function JournalPage() {
               className="mt-5 w-full md:w-auto"
               onClick={() => setVisible((v) => v + PAGE)}
             >
-              Afficher plus de trades
+              {m.journal.more}
             </Button>
           )}
         </>
       ) : (
-        <p className="max-w-prose text-muted-foreground">
-          Aucun trade pour le moment. Notez votre premier trade, vos statistiques se calculeront
-          toutes seules.
-        </p>
+        <p className="max-w-prose text-muted-foreground">{m.journal.empty}</p>
       )}
 
       {editing && (
@@ -148,18 +147,16 @@ function JournalPage() {
       <AlertDialog open={deleting !== null} onOpenChange={(o) => !o && setDeleting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Supprimer ce trade {deleting?.symbol} ?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Il disparaîtra du journal et de vos statistiques. Cette action est définitive.
-            </AlertDialogDescription>
+            <AlertDialogTitle>{m.journal.deleteTitle(deleting?.symbol ?? "")}</AlertDialogTitle>
+            <AlertDialogDescription>{m.journal.deleteText}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Annuler</AlertDialogCancel>
+            <AlertDialogCancel>{m.common.cancel}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={() => deleting && remove.mutate(deleting.id)}
             >
-              Supprimer
+              {m.journal.delete}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -183,9 +180,7 @@ function Stat({
     <div className="bg-card p-4">
       <dt className="text-sm text-muted-foreground">{label}</dt>
       <dd>
-        <span
-          className={`mt-1 block font-mono text-lg font-semibold tabular-nums md:text-xl ${tone}`}
-        >
+        <span className={`mt-1 block text-lg font-semibold tabular-nums md:text-xl ${tone}`}>
           {value}
         </span>
         {note && <span className="text-xs text-muted-foreground">{note}</span>}
@@ -205,9 +200,10 @@ function TradeCard({
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  const { m } = useI18n();
   const pnl = tradePnl(t);
   return (
-    <article aria-label={`Trade ${t.symbol}`} className="h-full rounded-xl border bg-card p-4">
+    <article aria-label={t.symbol} className="h-full rounded-xl border bg-card p-4">
       <header className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -221,11 +217,11 @@ function TradeCard({
         </div>
         {pnl === null ? (
           <span className="rounded-md border border-primary px-2 py-1 text-xs font-semibold text-primary">
-            Ouvert
+            {m.journal.open}
           </span>
         ) : (
           <span
-            className={`font-mono font-semibold tabular-nums ${pnl < 0 ? "text-loss" : pnl > 0 ? "text-gain" : ""}`}
+            className={`font-semibold tabular-nums ${pnl < 0 ? "text-loss" : pnl > 0 ? "text-gain" : ""}`}
           >
             {formatMoney(pnl, currency, true)}
           </span>
@@ -233,32 +229,30 @@ function TradeCard({
       </header>
       <dl className="mt-3 grid grid-cols-4 gap-2 text-sm">
         {[
-          ["Entrée", formatPrice(t.entry_price)],
-          ["Stop", t.stop_price === null ? "–" : formatPrice(t.stop_price)],
-          ["Sortie", t.exit_price === null ? "–" : formatPrice(t.exit_price)],
-          ["Taille", formatNumber(t.size, 6)],
+          [m.levels.entry, formatPrice(t.entry_price)],
+          [m.levels.stop, t.stop_price === null ? "–" : formatPrice(t.stop_price)],
+          [m.levels.exit, t.exit_price === null ? "–" : formatPrice(t.exit_price)],
+          [m.levels.size, formatNumber(t.size, 6)],
         ].map(([label, value]) => (
           <div key={label} className="min-w-0">
             <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd className="font-mono text-[0.8125rem] font-medium break-words tabular-nums">
-              {value}
-            </dd>
+            <dd className="text-[0.8125rem] font-medium break-words tabular-nums">{value}</dd>
           </div>
         ))}
       </dl>
       <p className="mt-3 text-sm break-words whitespace-pre-line">{t.reason}</p>
       <footer className="mt-2 flex items-center justify-between gap-3">
         <span className="text-sm text-muted-foreground">
-          Émotion : {labelOf(EMOTIONS, t.emotion).toLowerCase()}
+          {m.journal.emotion(m.emotion[t.emotion].toLowerCase())}
         </span>
         <span className="-mr-2 flex">
           <Button variant="ghost" onClick={onEdit}>
-            <Pencil /> {pnl === null ? "Clôturer" : "Modifier"}
+            <Pencil /> {pnl === null ? m.journal.close : m.journal.edit}
           </Button>
           <Button
             variant="ghost"
             size="icon"
-            aria-label={`Supprimer le trade ${t.symbol}`}
+            aria-label={m.journal.deleteLabel(t.symbol)}
             onClick={onDelete}
           >
             <Trash2 className="text-muted-foreground" />

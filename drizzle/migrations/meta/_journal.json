@@ -8,6 +8,13 @@
       "when": 1798568127102,
       "tag": "0000_create_trading_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798569660161,
+      "tag": "0001_add_languages",
+      "breakpoints": true
     }
   ]
 }

@@ -7,12 +7,14 @@ import { FieldError, TextField } from "@/components/fields";
 import { Button } from "@/components/ui/button";
 import { lovable } from "@/integrations/lovable";
 import { supabase } from "@/integrations/supabase/client";
-import { authErrorMessage } from "@/lib/auth-errors";
+import { authErrorKey, type AuthErrorKey } from "@/lib/auth-errors";
+import { SIGNUPS_OPEN } from "@/lib/config";
+import { useI18n } from "@/lib/i18n";
 import { pageMeta } from "@/lib/page-meta";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
-  head: () => pageMeta("Connexion", "Connectez-vous à votre suivi de trading NeoTrade."),
+  head: () => pageMeta("auth"),
   beforeLoad: async () => {
     const { data } = await supabase.auth.getUser();
     if (data.user) throw redirect({ to: "/tableau-de-bord", replace: true });
@@ -21,38 +23,30 @@ export const Route = createFileRoute("/auth")({
 });
 
 type Mode = "connexion" | "inscription" | "oubli";
-const COPY: Record<Mode, { title: string; submit: string }> = {
-  connexion: { title: "Connexion", submit: "Se connecter" },
-  inscription: { title: "Créer un compte", submit: "Créer mon compte" },
-  oubli: { title: "Mot de passe oublié", submit: "Recevoir le lien" },
-};
 
 function AuthPage() {
   const navigate = useNavigate();
+  const { m } = useI18n();
   const [mode, setMode] = useState<Mode>("connexion");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string>();
-  const [sent, setSent] = useState<string>();
+  const [error, setError] = useState<AuthErrorKey>();
+  const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
 
   function switchTo(next: Mode) {
     setMode(next);
     setError(undefined);
-    setSent(undefined);
+    setSent(false);
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError(undefined);
     const address = email.trim();
-    if (!/^\S+@\S+\.\S+$/.test(address)) return setError("Indiquez une adresse e-mail valide.");
+    if (!/^\S+@\S+\.\S+$/.test(address)) return setError("invalidEmail");
     if (mode !== "oubli" && password.length < (mode === "inscription" ? 8 : 1))
-      return setError(
-        mode === "inscription"
-          ? "Le mot de passe doit contenir au moins 8 caractères."
-          : "Indiquez votre mot de passe.",
-      );
+      return setError(mode === "inscription" ? "shortPassword" : "missingPassword");
 
     setBusy(true);
     try {
@@ -68,18 +62,16 @@ function AuthPage() {
         });
         if (error) throw error;
         if (data.session) await navigate({ to: "/tableau-de-bord", replace: true });
-        else setSent(`Ouvrez le lien envoyé à ${address} pour confirmer votre compte.`);
+        else setSent(true);
       } else {
         const { error } = await supabase.auth.resetPasswordForEmail(address, {
           redirectTo: `${window.location.origin}/reset-password`,
         });
         if (error) throw error;
-        setSent(
-          `Si un compte existe pour ${address}, un lien de réinitialisation vient de partir.`,
-        );
+        setSent(true);
       }
     } catch (e) {
-      setError(authErrorMessage(e));
+      setError(authErrorKey(e));
     } finally {
       setBusy(false);
     }
@@ -91,23 +83,25 @@ function AuthPage() {
     const result = await lovable.auth.signInWithOAuth(provider, {
       redirect_uri: window.location.origin,
     });
-    if (result.error) return setError("La connexion n'a pas abouti. Réessayez.");
+    if (result.error) return setError("social");
     if (!result.redirected) await navigate({ to: "/tableau-de-bord", replace: true });
     return undefined;
   }
 
   if (sent)
     return (
-      <AuthLayout title="Vérifiez vos e-mails">
-        <p role="status">{sent}</p>
+      <AuthLayout title={m.auth.checkEmail}>
+        <p role="status" className="break-words">
+          {mode === "oubli" ? m.auth.resetSent(email.trim()) : m.auth.confirmSent(email.trim())}
+        </p>
         <Button variant="outline" className="mt-6" onClick={() => switchTo("connexion")}>
-          Retour à la connexion
+          {m.auth.back}
         </Button>
       </AuthLayout>
     );
 
   return (
-    <AuthLayout title={COPY[mode].title}>
+    <AuthLayout title={m.auth.title[mode]}>
       {mode !== "oubli" && (
         <>
           <div className="grid gap-3">
@@ -118,7 +112,7 @@ function AuthPage() {
               className="gap-2.5 border-google-border bg-google px-3 font-google text-google-foreground hover:bg-google hover:text-google-foreground hover:brightness-125 [&_svg]:size-4.5"
             >
               <GoogleLogo />
-              Continuer avec Google
+              {m.auth.google}
             </Button>
             <Button
               type="button"
@@ -127,19 +121,19 @@ function AuthPage() {
               className="gap-2.5 px-3 [&_svg]:size-4.5"
             >
               <LovableMark />
-              Continuer avec Lovable
+              {m.auth.lovable}
             </Button>
           </div>
           <div className="my-6 flex items-center gap-3 text-sm text-muted-foreground">
             <span className="h-px flex-1 bg-border" />
-            ou par e-mail
+            {m.auth.orEmail}
             <span className="h-px flex-1 bg-border" />
           </div>
         </>
       )}
       <form onSubmit={(e) => void submit(e)} noValidate className="space-y-5">
         <TextField
-          label="E-mail"
+          label={m.auth.email}
           type="email"
           autoComplete="email"
           value={email}
@@ -147,36 +141,38 @@ function AuthPage() {
         />
         {mode !== "oubli" && (
           <TextField
-            label="Mot de passe"
+            label={m.auth.password}
             type="password"
             autoComplete={mode === "inscription" ? "new-password" : "current-password"}
             value={password}
             onChange={setPassword}
-            {...(mode === "inscription" && { hint: "Au moins 8 caractères." })}
+            {...(mode === "inscription" && { hint: m.auth.passwordHint })}
           />
         )}
         {error && (
           <div role="alert">
-            <FieldError>{error}</FieldError>
+            <FieldError>{m.authErrors[error]}</FieldError>
           </div>
         )}
         <Button type="submit" className="w-full" disabled={busy}>
-          {busy ? "Un instant…" : COPY[mode].submit}
+          {busy ? m.common.moment : m.auth.submit[mode]}
         </Button>
       </form>
       <div className="mt-5 flex flex-wrap justify-between gap-x-6">
         {mode === "connexion" ? (
           <>
-            <Button variant="link" className="px-0" onClick={() => switchTo("inscription")}>
-              Créer un compte
-            </Button>
+            {SIGNUPS_OPEN && (
+              <Button variant="link" className="px-0" onClick={() => switchTo("inscription")}>
+                {m.auth.createAccount}
+              </Button>
+            )}
             <Button variant="link" className="px-0" onClick={() => switchTo("oubli")}>
-              Mot de passe oublié ?
+              {m.auth.forgot}
             </Button>
           </>
         ) : (
           <Button variant="link" className="px-0" onClick={() => switchTo("connexion")}>
-            J'ai déjà un compte
+            {mode === "oubli" ? m.auth.back : m.auth.haveAccount}
           </Button>
         )}
       </div>

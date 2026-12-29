@@ -1,7 +1,8 @@
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, type QueryClient } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables, TablesInsert } from "@/integrations/supabase/types";
+import { getLang, isLang, isLangPending, markLangPending, setLang, type Lang } from "@/lib/i18n";
 import type { AssetType, Direction, Emotion, OpportunityStatus } from "@/lib/trading";
 
 // The database checks these columns, so the narrower types hold for every row read here.
@@ -15,10 +16,13 @@ export type Trade = Omit<Tables<"trades">, "direction" | "emotion"> & {
   direction: Direction;
   emotion: Emotion;
 };
-export type Settings = Pick<Tables<"settings">, "capital" | "risk_percent" | "currency">;
+export type Settings = Pick<
+  Tables<"settings">,
+  "capital" | "risk_percent" | "currency" | "language"
+>;
 export type TradeInput = Omit<TablesInsert<"trades">, "id" | "user_id" | "created_at">;
 
-const DEFAULT_SETTINGS: Settings = { capital: 0, risk_percent: 1, currency: "EUR" };
+const DEFAULT_SETTINGS: Settings = { capital: 0, risk_percent: 1, currency: "EUR", language: null };
 
 export const opportunitiesQuery = queryOptions({
   queryKey: ["opportunities"],
@@ -78,7 +82,7 @@ export const settingsQuery = queryOptions({
   queryFn: async (): Promise<Settings> => {
     const { data, error } = await supabase
       .from("settings")
-      .select("capital, risk_percent, currency")
+      .select("capital, risk_percent, currency, language")
       .maybeSingle();
     if (error) throw error;
     return data ?? DEFAULT_SETTINGS;
@@ -121,7 +125,39 @@ export async function deleteTrade(id: string) {
   if (error) throw error;
 }
 
-export async function saveSettings(input: Settings) {
+export async function saveSettings(input: Omit<Settings, "language">) {
   const { error } = await supabase.from("settings").upsert(input, { onConflict: "user_id" });
   if (error) throw error;
+}
+
+/** Thesis and horizon in the current language, or in French when not translated. */
+export function opportunityText(o: Opportunity, lang: Lang): { thesis: string; horizon: string } {
+  if (lang === "en") return { thesis: o.thesis_en ?? o.thesis, horizon: o.horizon_en ?? o.horizon };
+  if (lang === "es") return { thesis: o.thesis_es ?? o.thesis, horizon: o.horizon_es ?? o.horizon };
+  return { thesis: o.thesis, horizon: o.horizon };
+}
+
+/** Signed out, the choice waits on the device and reaches the account at the next sign-in. */
+export async function saveLanguage(queryClient: QueryClient, language: Lang) {
+  markLangPending(true);
+  queryClient.setQueryData(settingsQuery.queryKey, (s) => s && { ...s, language });
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) return;
+  const { error } = await supabase.from("settings").upsert({ language }, { onConflict: "user_id" });
+  if (error) throw error;
+  if (getLang() === language) markLangPending(false);
+}
+
+/** Brings the account's language to this device, or sends a choice made while signed out. */
+export async function syncLanguage(queryClient: QueryClient) {
+  try {
+    if (isLangPending()) {
+      await saveLanguage(queryClient, getLang());
+      return;
+    }
+    const { language } = await queryClient.ensureQueryData(settingsQuery);
+    if (isLang(language) && language !== getLang()) setLang(language);
+  } catch (error) {
+    console.error(error); // The page still opens, in the language already on this device.
+  }
 }
