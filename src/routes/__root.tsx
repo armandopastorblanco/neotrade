@@ -88,7 +88,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         name: "description",
         content: "Suivi de trading : opportunités, watchlist, journal et calcul du risque.",
       },
-      { name: "theme-color", content: "#12100d" },
+      { name: "theme-color", content: "#181a1b" },
       { property: "og:title", content: "NeoTrade" },
       {
         property: "og:description",
