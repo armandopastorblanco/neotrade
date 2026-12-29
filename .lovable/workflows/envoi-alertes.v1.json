@@ -1,0 +1,107 @@
+{
+  "manifestVersion": 1,
+  "sdkVersion": "1.4.1",
+  "workflowId": "envoi-alertes",
+  "description": "Envoie les alertes du jour par e-mail et sur le téléphone, à l'heure choisie.",
+  "workflowVersion": "v1",
+  "triggers": [
+    {
+      "id": "envoi-alertes-heure",
+      "schedule": {
+        "cadence": {
+          "weekly": {
+            "days": [
+              "WORKFLOW_MANIFEST_WEEKDAY_V1_TUESDAY",
+              "WORKFLOW_MANIFEST_WEEKDAY_V1_WEDNESDAY",
+              "WORKFLOW_MANIFEST_WEEKDAY_V1_THURSDAY",
+              "WORKFLOW_MANIFEST_WEEKDAY_V1_FRIDAY",
+              "WORKFLOW_MANIFEST_WEEKDAY_V1_SATURDAY"
+            ],
+            "hours": [
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22
+            ]
+          }
+        },
+        "timeZone": "Europe/Paris",
+        "enabled": true,
+        "overlapPolicy": "skip",
+        "input": {}
+      }
+    }
+  ],
+  "graph": {
+    "source": "inferred",
+    "scope": "handler",
+    "complete": true,
+    "nodes": [
+      {
+        "id": "node-0",
+        "label": "send-time",
+        "now": {
+          "stepId": "send-time",
+          "description": "Note l'heure de l'envoi."
+        }
+      },
+      {
+        "id": "node-1",
+        "label": "Trouver qui prévenir",
+        "step": {
+          "stepId": "find-people",
+          "description": "Cherche les personnes dont l'heure d'envoi est l'heure actuelle à Paris.\n- Prend seulement celles qui ont choisi l'e-mail ou la notification du téléphone.\n- S'arrête à 500 personnes.",
+          "executionPolicy": {
+            "maxAttempts": 3,
+            "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_FIXED",
+            "retryBaseMs": 5000,
+            "hasCustomShouldRetry": false
+          }
+        }
+      },
+      {
+        "id": "node-2",
+        "label": "Personnes à prévenir",
+        "loop": {
+          "groupId": "people",
+          "step": {
+            "stepIdTemplate": "send-alerts-{userId}",
+            "description": "Envoie en un seul message les alertes datées du jour.\n- Commence par les problèmes sur les positions ouvertes, puis les actifs de la watchlist, puis les autres signaux.\n- Ne dépasse pas le nombre d'alertes par jour choisi dans les Réglages.\n- N'envoie rien quand il n'y a aucune alerte.\n- L'e-mail part de Lovable vers le propriétaire du projet, et seulement pour ses propres alertes.\n- La notification part vers chaque appareil où la personne l'a activée.",
+            "executionPolicy": {
+              "maxAttempts": 1,
+              "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_EXPONENTIAL",
+              "retryBaseMs": 500,
+              "hasCustomShouldRetry": false
+            }
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "source": "node-0",
+        "target": "node-1",
+        "order": {}
+      },
+      {
+        "source": "node-1",
+        "target": "node-2",
+        "order": {}
+      }
+    ],
+    "diagnostics": []
+  },
+  "current": true,
+  "routePath": "/api/workflows"
+}
