@@ -1,11 +1,11 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
-import type { Tables, TablesInsert } from "@/integrations/supabase/types";
+import type { Json, Tables, TablesInsert } from "@/integrations/supabase/types";
 import { getLang, isLang, isLangPending, markLangPending, setLang, type Lang } from "@/lib/i18n";
-import { readGrid, type Grid } from "@/lib/fundamentals";
+import { changedFields, readPreferences, type Preferences } from "@/lib/preferences";
 import type { CloseReason } from "@/lib/scan/indicators";
-import { DEFAULT_RULES, type RuleSettings } from "@/lib/scan/rules";
+import { sectorOf, type Sector } from "@/lib/sectors";
 import type { AssetType, Direction, Emotion, OpportunityStatus, SignalType } from "@/lib/trading";
 
 // The database checks these columns, so the narrower types hold for every row read here.
@@ -24,19 +24,14 @@ export type Trade = Omit<Tables<"trades">, "direction" | "emotion"> & {
   direction: Direction;
   emotion: Emotion;
 };
-export type Settings = Pick<
-  Tables<"settings">,
-  "capital" | "risk_percent" | "currency" | "language"
->;
+export type Settings = Preferences & { language: string | null; version: number };
 export type TradeInput = Omit<TablesInsert<"trades">, "id" | "user_id" | "created_at">;
-
-const DEFAULT_SETTINGS: Settings = { capital: 0, risk_percent: 1, currency: "EUR", language: null };
 
 export const opportunitiesQuery = queryOptions({
   queryKey: ["opportunities"],
   queryFn: async (): Promise<Opportunity[]> => {
     // Row-level security returns only the signed-in user's own status rows.
-    const [active, closed, scanned] = await Promise.all([
+    const [active, closed, scanned, settings] = await Promise.all([
       supabase
         .from("opportunities")
         .select("*, opportunity_statuses(status)")
@@ -54,10 +49,13 @@ export const opportunitiesQuery = queryOptions({
         .order("id")
         .limit(50),
       supabase.from("opportunities").select("id").not("signal_type", "is", null).limit(1),
+      supabase.from("settings").select("min_stars").maybeSingle(),
     ]);
     if (active.error) throw active.error;
     if (closed.error) throw closed.error;
     if (scanned.error) throw scanned.error;
+    if (settings.error) throw settings.error;
+    const minStars = settings.data?.min_stars ?? 0;
     // Made-up stock examples leave as soon as the scan has found a real signal.
     const hideExamples = scanned.data.length > 0;
     return [...active.data, ...closed.data]
@@ -69,7 +67,8 @@ export const opportunitiesQuery = queryOptions({
         signal_type: row.signal_type as Opportunity["signal_type"],
         close_reason: row.close_reason as Opportunity["close_reason"],
         status: (opportunity_statuses[0]?.status ?? "nouvelle") as OpportunityStatus,
-      }));
+      }))
+      .filter((o) => o.status === "suivie" || (o.fundamental_score ?? minStars) >= minStars);
   },
 });
 
@@ -109,12 +108,40 @@ export const tradesQuery = queryOptions({
 export const settingsQuery = queryOptions({
   queryKey: ["settings"],
   queryFn: async (): Promise<Settings> => {
-    const { data, error } = await supabase
-      .from("settings")
-      .select("capital, risk_percent, currency, language")
-      .maybeSingle();
+    const read = () => supabase.from("settings").select("*").maybeSingle();
+    let { data, error } = await read();
+    if (!error && !data) {
+      // The scan and the history need a row for everyone: the database fills in the defaults.
+      const created = await supabase
+        .from("settings")
+        .upsert({ currency: "EUR" }, { onConflict: "user_id", ignoreDuplicates: true });
+      if (created.error) throw created.error;
+      ({ data, error } = await read());
+    }
     if (error) throw error;
-    return data ?? DEFAULT_SETTINGS;
+    if (!data) throw new Error("The settings could not be created.");
+    return { ...readPreferences(data), language: data.language, version: data.version };
+  },
+});
+
+/** Sector of each symbol the scan has read. */
+export const sectorsQuery = queryOptions({
+  queryKey: ["sectors"],
+  queryFn: async (): Promise<Record<string, Sector>> => {
+    const { data, error } = await supabase
+      .from("market_data")
+      .select("symbol, industry")
+      .not("industry", "is", null)
+      .order("symbol")
+      .order("exchange")
+      .limit(1000);
+    if (error) throw error;
+    return Object.fromEntries(
+      data.flatMap((row) => {
+        const sector = sectorOf(row.industry);
+        return sector ? [[row.symbol, sector]] : [];
+      }),
+    );
   },
 });
 
@@ -154,9 +181,17 @@ export async function deleteTrade(id: string) {
   if (error) throw error;
 }
 
-export async function saveSettings(input: Omit<Settings, "language">) {
-  const { error } = await supabase.from("settings").upsert(input, { onConflict: "user_id" });
+/** Sends only what changed, so that two open pages do not undo each other. Returns the version. */
+export async function saveSettings({ before, after }: { before: Preferences; after: Preferences }) {
+  const changes = Object.fromEntries(changedFields(before, after).map((key) => [key, after[key]]));
+  const { data, error } = await supabase
+    .from("settings")
+    .update(changes as Partial<Omit<Preferences, "fundamental_grid">> & { fundamental_grid?: Json })
+    .gte("version", 1)
+    .select("version")
+    .single(); // Fails when the change was refused, instead of passing in silence.
   if (error) throw error;
+  return data.version;
 }
 
 /** Whether the signed-in user may change what the shared scan reads. */
@@ -176,7 +211,7 @@ export const isAdminQuery = queryOptions({
 export type UniverseStock = Tables<"universe">;
 export type UniverseInput = Pick<
   UniverseStock,
-  "symbol" | "name" | "exchange" | "currency" | "benchmark"
+  "symbol" | "name" | "exchange" | "currency" | "benchmark" | "asset_type"
 >;
 
 export const universeQuery = queryOptions({
@@ -211,46 +246,6 @@ export async function removeUniverseStock(id: string) {
   if (error) throw error;
 }
 
-export const scanSettingsQuery = queryOptions({
-  queryKey: ["scan-settings"],
-  queryFn: async (): Promise<RuleSettings> => {
-    const { data, error } = await supabase.from("scan_settings").select("*").maybeSingle();
-    if (error) throw error;
-    if (!data) return DEFAULT_RULES;
-    const { id: _id, updated_at: _updated, ...rules } = data;
-    return rules;
-  },
-});
-
-export async function saveScanSettings(input: RuleSettings) {
-  const { error } = await supabase
-    .from("scan_settings")
-    .update({ ...input, updated_at: new Date().toISOString() })
-    .eq("id", true)
-    .select("id")
-    .single(); // Fails when the change was refused, instead of passing in silence.
-  if (error) throw error;
-}
-
-export const gridQuery = queryOptions({
-  queryKey: ["fundamental-grid"],
-  queryFn: async (): Promise<Grid> => {
-    const { data, error } = await supabase
-      .from("settings")
-      .select("fundamental_grid")
-      .maybeSingle();
-    if (error) throw error;
-    return readGrid(data?.fundamental_grid);
-  },
-});
-
-export async function saveGrid(fundamental_grid: Grid) {
-  const { error } = await supabase
-    .from("settings")
-    .upsert({ fundamental_grid }, { onConflict: "user_id" });
-  if (error) throw error;
-}
-
 /** How much of `to` one unit of `from` buys, from the central banks' daily rates. Null offline. */
 export const exchangeRateQuery = (from: string, to: string) =>
   queryOptions({
@@ -272,13 +267,6 @@ export const exchangeRateQuery = (from: string, to: string) =>
       }
     },
   });
-
-/** Thesis and horizon in the current language, or in French when not translated. */
-export function opportunityText(o: Opportunity, lang: Lang): { thesis: string; horizon: string } {
-  if (lang === "en") return { thesis: o.thesis_en ?? o.thesis, horizon: o.horizon_en ?? o.horizon };
-  if (lang === "es") return { thesis: o.thesis_es ?? o.thesis, horizon: o.horizon_es ?? o.horizon };
-  return { thesis: o.thesis, horizon: o.horizon };
-}
 
 /** Signed out, the choice waits on the device and reaches the account at the next sign-in. */
 export async function saveLanguage(queryClient: QueryClient, language: Lang) {

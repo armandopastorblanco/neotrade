@@ -2,10 +2,30 @@ import type { Tables } from "@/integrations/supabase/types";
 import { averageTrueRange, mean, movingAverage, type Bar } from "@/lib/scan/indicators";
 import { riskReward, type Levels, type SignalType } from "@/lib/trading";
 
-export type RuleSettings = Omit<Tables<"scan_settings">, "id" | "updated_at">;
+export type RuleSettings = Pick<
+  Tables<"settings">,
+  | "pullback_enabled"
+  | "breakout_enabled"
+  | "index_filter"
+  | "long_average_days"
+  | "short_average_days"
+  | "pullback_days"
+  | "pullback_percent"
+  | "breakout_days"
+  | "volume_days"
+  | "volume_threshold"
+  | "atr_days"
+  | "atr_multiple"
+  | "reward_multiple"
+  | "min_reward_risk"
+  | "earnings_days"
+>;
 
 /** The owner's figures, which the settings page can change. */
 export const DEFAULT_RULES: RuleSettings = {
+  pullback_enabled: true,
+  breakout_enabled: true,
+  index_filter: true,
   long_average_days: 200,
   short_average_days: 50,
   pullback_days: 10,
@@ -45,6 +65,10 @@ export function marketIsUp(index: Bar[], r: RuleSettings): boolean | null {
   return average === null || !last ? null : last.close >= average;
 }
 
+/** Rule 1 with its switch: without the filter, the index never holds a signal back. */
+export const marketAllows = (index: Bar[] | null, r: RuleSettings): boolean =>
+  !r.index_filter || (index !== null && marketIsUp(index, r) === true);
+
 /** Whether there are enough days to apply every rule. */
 export const hasHistory = (bars: Bar[], r: RuleSettings) =>
   bars.length >= Math.max(r.long_average_days, r.breakout_days + 1);
@@ -68,13 +92,15 @@ export function detectSignal(bars: Bar[], r: RuleSettings): Signal | null {
     const average = movingAverage(bars, r.short_average_days, recent.length - 1 - i);
     return average !== null && bar.low <= average * (1 + r.pullback_percent / 100);
   });
-  const pullback = nearAverage && today.close > yesterday.high && today.close > shortAverage;
+  const pullback =
+    r.pullback_enabled && nearAverage && today.close > yesterday.high && today.close > shortAverage;
 
   // Rule 4: a close above the previous highs, with an unusual volume.
   const previousHigh = Math.max(...bars.slice(-r.breakout_days - 1, -1).map((b) => b.high));
   const averageVolume = mean(bars.slice(-r.volume_days).map((b) => b.volume));
   const volumeRatio = averageVolume > 0 ? today.volume / averageVolume : 0;
-  const breakout = today.close > previousHigh && volumeRatio > r.volume_threshold;
+  const breakout =
+    r.breakout_enabled && today.close > previousHigh && volumeRatio > r.volume_threshold;
 
   if (!pullback && !breakout) return null;
 

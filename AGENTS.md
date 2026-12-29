@@ -33,10 +33,12 @@ use the editor.
 
 - Private pages live under `src/routes/_authenticated/` and read or write through the browser Supabase client in `src/lib/data.ts`, except calls that need a secret key, because row-level security already limits every row to its owner.
 - Scheduled work is an App Workflow under `src/lib/workflows/`, and server logic is a TanStack server function, because this stack does not use edge functions.
-- What the shared stock scan reads (`universe`, `scan_settings`) is common to everyone and editable by `admin` in `user_roles` only, because its signals land in the shared `opportunities` catalogue.
+- Prices are read once for everyone (`universe`, editable by `admin` in `user_roles` only, and `market_data`, written by the scan only), then each person's `settings` are applied to them, because readings are limited and thresholds are personal.
+- A preference is a typed column of `settings`, listed in `src/lib/preferences.ts`; a trigger raises `version` and fills `settings_history`, because no path may change a setting without a trace.
+- The scan and the settings preview share `src/lib/scan/evaluate.ts`, because a preview that follows other rules would lie.
 - Signal rules and indicators are pure functions in `src/lib/scan/`, and fundamental scoring in `src/lib/fundamentals.ts`, both tested, because the AI and the pages must never decide a level or a score.
 - Every user-owned table has a `user_id` defaulting to `auth.uid()` and an owner-only policy, because the app must open to several people without a schema change.
-- `opportunities` is a shared catalogue; each person's status lives in `opportunity_statuses`, because the same opportunity can be followed by one person and ignored by another.
+- A scanned row of `opportunities` belongs to the person whose settings created it (`user_id`, `settings_version`), and only examples have no owner; the status lives in `opportunity_statuses`, because people cannot write in `opportunities`.
 - Trading maths (P&L, statistics, position size, alerts) stays in pure functions in `src/lib/trading.ts` with tests in `src/test/trading.test.ts`, because pages must agree on the same figures.
 - Every visible text comes from `src/lib/i18n/` (`fr.ts` is the typed source, `en.ts` and `es.ts` follow it) through `useI18n()`, and number fields use `useNumberText`, because a missing translation must fail the typecheck and separators differ by language.
 - Whether sign-ups are open is set twice, in the auth settings and in `src/lib/config.ts`, because the form must not offer what the server refuses.

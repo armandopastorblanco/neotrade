@@ -36,6 +36,20 @@
       "when": 1798574275046,
       "tag": "0004_add_signal_rule_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798582614477,
+      "tag": "0005_add_control_center",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798582707690,
+      "tag": "0006_add_push_notifications",
+      "breakpoints": true
     }
   ]
 }

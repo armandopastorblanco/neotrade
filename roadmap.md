@@ -35,5 +35,17 @@
 
 ## Activation restante
 
-- [ ] Publication : active le scan de 7h à 7h05, du mardi au samedi. Le premier scan complet n'a pas encore été exécuté.
+- [ ] Publication : active le scan de 7h à 7h05, du mardi au samedi, les e-mails et les notifications du téléphone à l'heure choisie. La notification reste à essayer sur le téléphone du propriétaire.
+- [ ] Crypto : l'interrupteur est enregistré, mais aucun scan crypto n'existe ; attend des règles du propriétaire.
 - [ ] Couverture européenne : les formules Twelve Data et Finnhub actuelles refusent les places européennes ; attend les licences du propriétaire.
+
+## Centre de contrôle des recommandations
+
+- [x] Réglages par personne avec version, historique de chaque modification, version notée sur chaque opportunité
+- [x] Règles : marchés, types d'actifs, secteurs, capitalisation, types de signaux, note minimale
+- [x] Scan et analyse lisant les réglages de chaque personne
+- [x] Page en sections repliables, trois profils, réinitialisation
+- [x] Aperçu sur 30 jours avant l'enregistrement
+- [x] Alertes : plafond par jour, heure d'envoi, application, e-mail
+- [x] Notification du téléphone (NeoTrade installée sur l'écran d'accueil)
+- [x] Limites de positions et d'exposition par secteur dans les alertes et le calculateur

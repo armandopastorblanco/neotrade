@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   computeAlerts,
   computeStats,
+  limitAlerts,
   parseDecimal,
   positionSize,
   riskReward,
   tradePnl,
+  type Alert,
   type TradeLike,
 } from "@/lib/trading";
 
@@ -106,10 +108,41 @@ describe("statistiques du journal", () => {
 });
 
 describe("alertes", () => {
-  const base = { opportunities: [], watchlist: [], capital: 10000, riskPercent: 1 };
+  const base = {
+    opportunities: [],
+    watchlist: [],
+    capital: 10000,
+    riskPercent: 1,
+    maxPositions: 10,
+    maxSectorPercent: 100,
+    sectors: {},
+  };
   it("signale un risque au-dessus de la limite, pas à la limite", () => {
     expect(computeAlerts({ ...base, trades: [trade({ size: 20 })] })).toEqual([]);
     expect(computeAlerts({ ...base, trades: [trade({ size: 21 })] })[0]?.kind).toBe("risque");
+  });
+  it("signale plus de positions ouvertes que la limite, pas à la limite", () => {
+    const open = (n: number) => Array.from({ length: n }, () => trade({}));
+    const kinds = (n: number) =>
+      computeAlerts({ ...base, maxPositions: 2, trades: open(n) }).map((a) => a.kind);
+    expect(kinds(2)).not.toContain("positions");
+    expect(kinds(3)).toContain("positions");
+  });
+  it("signale un secteur au-dessus de son exposition maximale", () => {
+    // 2 trades de 1 000 sur un capital de 10 000 : 20 %.
+    const trades = [trade({}), trade({})];
+    const input = { ...base, sectors: { AI: "technology" as const }, trades };
+    expect(computeAlerts({ ...input, maxSectorPercent: 20 })).toEqual([]);
+    const [alert] = computeAlerts({ ...input, maxSectorPercent: 15 });
+    expect(alert).toMatchObject({ kind: "secteur", sector: "technology", share: 20 });
+  });
+  it("respecte le nombre d'alertes par jour et l'heure d'envoi", () => {
+    const alert = (id: string, date: string): Alert => ({ id, date, kind: "stop", symbol: id });
+    const alerts = [alert("a", "2026-03-03"), alert("b", "2026-03-03"), alert("c", "2026-03-02")];
+    const ids = (hour: number) =>
+      limitAlerts(alerts, { max: 1, hour: 9 }, { day: "2026-03-03", hour }).map((a) => a.id);
+    expect(ids(9)).toEqual(["a", "c"]);
+    expect(ids(8)).toEqual(["c"]);
   });
   it("signale une position ouverte sans stop", () => {
     expect(computeAlerts({ ...base, trades: [trade({ stop_price: null })] })[0]?.kind).toBe("stop");

@@ -51,3 +51,11 @@ export function formatDate(iso: string): string {
     ...(iso.slice(0, 4) === todayISO().slice(0, 4) ? {} : { year: "numeric" as const }),
   });
 }
+
+/** Day and hour in Paris, the clock of the scan and of the alerts. */
+export function parisNow(now = new Date()): { day: string; hour: number } {
+  const [day = "", time = ""] = now
+    .toLocaleString("sv-SE", { timeZone: "Europe/Paris" })
+    .split(" ");
+  return { day, hour: Number(time.slice(0, 2)) };
+}

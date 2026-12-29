@@ -6,12 +6,18 @@ import { z } from "zod";
 import { Choice, NumberField } from "@/components/fields";
 import { PageHeader } from "@/components/page-header";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/route-states";
-import { exchangeRateQuery, settingsQuery, tradesQuery } from "@/lib/data";
+import { exchangeRateQuery, sectorsQuery, settingsQuery, tradesQuery } from "@/lib/data";
 import { useNumberText } from "@/hooks/use-number-text";
 import { formatMoney, formatNumber, formatPercent } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { pageMeta } from "@/lib/page-meta";
-import { computeStats, CURRENCIES, parseDecimal, positionSize } from "@/lib/trading";
+import {
+  computeStats,
+  CURRENCIES,
+  parseDecimal,
+  positionSize,
+  sectorExposure,
+} from "@/lib/trading";
 
 export const Route = createFileRoute("/_authenticated/calculateur")({
   validateSearch: z.object({
@@ -27,6 +33,7 @@ export const Route = createFileRoute("/_authenticated/calculateur")({
     const [settings] = await Promise.all([
       queryClient.ensureQueryData(settingsQuery),
       queryClient.ensureQueryData(tradesQuery),
+      queryClient.ensureQueryData(sectorsQuery),
     ]);
     const prices = priceCurrency(devise, settings.currency);
     await queryClient.ensureQueryData(exchangeRateQuery(settings.currency, prices));
@@ -45,8 +52,8 @@ const UNITS = ["whole", "fractional"] as const;
 
 function CalculatorPage() {
   const { m, lang } = useI18n();
-  const [{ data: settings }, { data: trades }] = useSuspenseQueries({
-    queries: [settingsQuery, tradesQuery],
+  const [{ data: settings }, { data: trades }, { data: sectors }] = useSuspenseQueries({
+    queries: [settingsQuery, tradesQuery, sectorsQuery],
   });
   const search = Route.useSearch();
   const prices = priceCurrency(search.devise, settings.currency);
@@ -91,6 +98,13 @@ function CalculatorPage() {
         rate: values.rate ?? 0,
       });
   const money = (value: number) => formatMoney(value, settings.currency);
+
+  const openCount = trades.filter((t) => t.exit_price === null).length;
+  const sector = search.actif ? sectors[search.actif] : undefined;
+  const sectorShare =
+    sector && result && values.capital
+      ? ((result.value + (sectorExposure(trades, sectors).get(sector) ?? 0)) / values.capital) * 100
+      : 0;
 
   return (
     <>
@@ -173,6 +187,20 @@ function CalculatorPage() {
               )}
               {result.value > (values.capital ?? 0) && (
                 <p className="mt-3 text-sm text-loss">{m.calculator.leverage}</p>
+              )}
+              {openCount >= settings.max_open_positions && (
+                <p className="mt-3 text-sm text-loss">
+                  {m.calculator.positionsReached(openCount, settings.max_open_positions)}
+                </p>
+              )}
+              {sector && sectorShare > settings.max_sector_percent + 1e-6 && (
+                <p className="mt-3 text-sm text-loss">
+                  {m.calculator.sectorReached(
+                    m.sectors[sector],
+                    formatPercent(sectorShare),
+                    formatPercent(settings.max_sector_percent),
+                  )}
+                </p>
               )}
               <dl className="mt-5 divide-y border-t text-sm">
                 <Row label={m.calculator.direction}>{m.direction[result.direction]}</Row>

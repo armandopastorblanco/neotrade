@@ -54,6 +54,43 @@ export type Database = {
         }
         Relationships: []
       }
+      market_data: {
+        Row: {
+          bars: NonNullable<Json>
+          bars_on: string | null
+          exchange: string
+          figures: Json | null
+          fundamentals_at: string | null
+          industry: string | null
+          market_cap: number | null
+          symbol: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          bars?: NonNullable<Json>
+          bars_on?: string | null
+          exchange: string
+          figures?: Json | null
+          fundamentals_at?: string | null
+          industry?: string | null
+          market_cap?: number | null
+          symbol: string
+          updated_at?: string
+        }
+        Update: {
+          bars?: NonNullable<Json>
+          bars_on?: string | null
+          exchange?: string
+          figures?: Json | null
+          fundamentals_at?: string | null
+          industry?: string | null
+          market_cap?: number | null
+          symbol?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       opportunities: {
         Row: {
           asset_type: string
@@ -65,6 +102,7 @@ export type Database = {
           earnings_soon: boolean
           entry_price: number
           exchange: string | null
+          fundamental_score: number | null
           horizon: string
           horizon_en: string | null
           horizon_es: string | null
@@ -74,6 +112,8 @@ export type Database = {
           next_earnings_on: string | null
           published_on: string
           reward_risk: number | null
+          sector: string | null
+          settings_version: number | null
           signal_type: string | null
           stop_price: number
           symbol: string
@@ -81,6 +121,7 @@ export type Database = {
           thesis: string
           thesis_en: string | null
           thesis_es: string | null
+          user_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -93,6 +134,7 @@ export type Database = {
           earnings_soon?: boolean
           entry_price: number
           exchange?: string | null
+          fundamental_score?: number | null
           horizon: string
           horizon_en?: string | null
           horizon_es?: string | null
@@ -102,6 +144,8 @@ export type Database = {
           next_earnings_on?: string | null
           published_on?: string
           reward_risk?: never
+          sector?: string | null
+          settings_version?: number | null
           signal_type?: string | null
           stop_price: number
           symbol: string
@@ -109,6 +153,7 @@ export type Database = {
           thesis: string
           thesis_en?: string | null
           thesis_es?: string | null
+          user_id?: string | null
         }
         Update: {
           asset_type?: string
@@ -120,6 +165,7 @@ export type Database = {
           earnings_soon?: boolean
           entry_price?: number
           exchange?: string | null
+          fundamental_score?: number | null
           horizon?: string
           horizon_en?: string | null
           horizon_es?: string | null
@@ -129,6 +175,8 @@ export type Database = {
           next_earnings_on?: string | null
           published_on?: string
           reward_risk?: never
+          sector?: string | null
+          settings_version?: number | null
           signal_type?: string | null
           stop_price?: number
           symbol?: string
@@ -136,6 +184,7 @@ export type Database = {
           thesis?: string
           thesis_en?: string | null
           thesis_es?: string | null
+          user_id?: string | null
         }
         Relationships: []
       }
@@ -168,6 +217,56 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      push_keys: {
+        Row: {
+          created_at: string
+          id: boolean
+          private_key: string
+          public_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: boolean
+          private_key: string
+          public_key: string
+        }
+        Update: {
+          created_at?: string
+          id?: boolean
+          private_key?: string
+          public_key?: string
+        }
+        Relationships: []
+      }
+      push_subscriptions: {
+        Row: {
+          auth: string
+          created_at: string
+          endpoint: string
+          id: string
+          p256dh: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          auth: string
+          created_at?: string
+          endpoint: string
+          id?: string
+          p256dh: string
+          user_id?: string
+        }
+        Update: {
+          auth?: string
+          created_at?: string
+          endpoint?: string
+          id?: string
+          p256dh?: string
+          user_id?: string
+        }
+        Relationships: []
       }
       scan_settings: {
         Row: {
@@ -223,32 +322,144 @@ export type Database = {
       }
       settings: {
         Row: {
+          atr_days: number
+          atr_multiple: number
+          breakout_days: number
+          breakout_enabled: boolean
           capital: number
           created_at: string
           currency: string
+          earnings_days: number
+          excluded_sectors: string[]
           fundamental_grid: Json | null
+          index_filter: boolean
           language: string | null
+          long_average_days: number
+          max_daily_alerts: number
+          max_open_positions: number
+          max_sector_percent: number
+          min_market_cap: number
+          min_reward_risk: number
+          min_stars: number
+          notification_channels: string[]
+          notification_hour: number
+          pullback_days: number
+          pullback_enabled: boolean
+          pullback_percent: number
+          reward_multiple: number
           risk_percent: number
+          scan_asset_types: string[]
+          scan_crypto: boolean
+          scan_exchanges: string[]
+          short_average_days: number
           user_id: string
+          version: number
+          volume_days: number
+          volume_threshold: number
         }
         ComputedFields: never
         Insert: {
+          atr_days?: number
+          atr_multiple?: number
+          breakout_days?: number
+          breakout_enabled?: boolean
           capital?: number
           created_at?: string
           currency?: string
+          earnings_days?: number
+          excluded_sectors?: string[]
           fundamental_grid?: Json | null
+          index_filter?: boolean
           language?: string | null
+          long_average_days?: number
+          max_daily_alerts?: number
+          max_open_positions?: number
+          max_sector_percent?: number
+          min_market_cap?: number
+          min_reward_risk?: number
+          min_stars?: number
+          notification_channels?: string[]
+          notification_hour?: number
+          pullback_days?: number
+          pullback_enabled?: boolean
+          pullback_percent?: number
+          reward_multiple?: number
           risk_percent?: number
+          scan_asset_types?: string[]
+          scan_crypto?: boolean
+          scan_exchanges?: string[]
+          short_average_days?: number
           user_id?: string
+          version?: number
+          volume_days?: number
+          volume_threshold?: number
         }
         Update: {
+          atr_days?: number
+          atr_multiple?: number
+          breakout_days?: number
+          breakout_enabled?: boolean
           capital?: number
           created_at?: string
           currency?: string
+          earnings_days?: number
+          excluded_sectors?: string[]
           fundamental_grid?: Json | null
+          index_filter?: boolean
           language?: string | null
+          long_average_days?: number
+          max_daily_alerts?: number
+          max_open_positions?: number
+          max_sector_percent?: number
+          min_market_cap?: number
+          min_reward_risk?: number
+          min_stars?: number
+          notification_channels?: string[]
+          notification_hour?: number
+          pullback_days?: number
+          pullback_enabled?: boolean
+          pullback_percent?: number
+          reward_multiple?: number
           risk_percent?: number
+          scan_asset_types?: string[]
+          scan_crypto?: boolean
+          scan_exchanges?: string[]
+          short_average_days?: number
           user_id?: string
+          version?: number
+          volume_days?: number
+          volume_threshold?: number
+        }
+        Relationships: []
+      }
+      settings_history: {
+        Row: {
+          changed_at: string
+          field: string
+          id: string
+          new_value: Json | null
+          old_value: Json | null
+          user_id: string
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          changed_at?: string
+          field: string
+          id?: string
+          new_value?: Json | null
+          old_value?: Json | null
+          user_id: string
+          version: number
+        }
+        Update: {
+          changed_at?: string
+          field?: string
+          id?: string
+          new_value?: Json | null
+          old_value?: Json | null
+          user_id?: string
+          version?: number
         }
         Relationships: []
       }
@@ -303,6 +514,7 @@ export type Database = {
       }
       universe: {
         Row: {
+          asset_type: string
           benchmark: string
           created_at: string
           currency: string
@@ -315,6 +527,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          asset_type?: string
           benchmark: string
           created_at?: string
           currency: string
@@ -326,6 +539,7 @@ export type Database = {
           symbol: string
         }
         Update: {
+          asset_type?: string
           benchmark?: string
           created_at?: string
           currency?: string

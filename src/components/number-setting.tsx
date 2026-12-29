@@ -13,10 +13,13 @@ function parseSigned(text: string, lang: Parameters<typeof parseDecimal>[1]): nu
 /** Number field that owns its text and reports the number, or NaN while it is not one. */
 export function NumberSetting({
   initial,
+  emptyValue = Number.NaN,
   onValue,
   ...field
 }: {
-  initial: number;
+  initial: number | null;
+  /** What an empty field means, when it may stay empty. */
+  emptyValue?: number;
   onValue: (value: number) => void;
 } & Omit<React.ComponentProps<typeof NumberField>, "value" | "onChange">) {
   const { lang } = useI18n();
@@ -27,7 +30,7 @@ export function NumberSetting({
       value={text}
       onChange={(next) => {
         setText(next);
-        onValue(parseSigned(next, lang) ?? Number.NaN);
+        onValue(next.trim() ? (parseSigned(next, lang) ?? Number.NaN) : emptyValue);
       }}
     />
   );

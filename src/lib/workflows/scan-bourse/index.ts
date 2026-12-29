@@ -13,24 +13,24 @@ export const scanBourse = createWorkflow({
       retry: { maxAttempts: 3, backoff: "fixed", baseMs: 5000 },
       meta: {
         title: "Charger l'univers",
-        description: `Lit la liste des actions à analyser et les seuils choisis dans les Réglages.
+        description: `Lit la liste des titres à analyser et les Réglages de chaque personne, avec leur version.
+- Laisse de côté les places de cotation et les types d'actifs que personne n'a activés, sauf un titre dont un signal est encore actif.
 - Prend au plus 790 actions, pour rester sous la limite quotidienne de la formule gratuite de Twelve Data.
 - Clôture les signaux actifs des actions retirées de la liste.`,
       },
     },
   );
 
-  const trends = await ctx.step(
+  const readable = await ctx.step(
     "read-indices",
-    async () => (await import("./scan.server")).readTrends(plan),
+    async () => (await import("./scan.server")).readIndices(plan),
     {
       retry: { maxAttempts: 3, backoff: "fixed", baseMs: 61000 },
       meta: {
-        title: "Vérifier la tendance des indices",
-        description: `Compare la dernière clôture de chaque indice de référence à sa moyenne de 200 jours.
+        title: "Lire les indices",
+        description: `Lit les cours de chaque indice de référence, pour comparer sa dernière clôture à sa moyenne longue.
 - Utilise un fonds coté qui réplique l'indice, par exemple SPY pour le S&P 500.
-- Sous sa moyenne, aucun nouveau signal n'est créé pour les actions de cet indice.
-- Si l'indice n'a pas pu être lu, aucun nouveau signal n'est créé non plus.`,
+- Quand le filtre de tendance est actif, un indice sous sa moyenne ou illisible bloque les nouveaux signaux de ses titres.`,
       },
     },
   );
@@ -41,18 +41,23 @@ export const scanBourse = createWorkflow({
       async () =>
         (await import("./scan.server")).scanBatch(batch, {
           day: plan.day,
-          rules: plan.rules,
-          trends,
+          days: plan.days,
+          people: plan.people,
+          readable,
         }),
       {
         timeout: 240000,
         retry: { maxAttempts: 3, backoff: "fixed", baseMs: 5000 },
         meta: {
           title: "Analyser 8 actions",
-          description: `Lit au moins 250 jours de cours chez Twelve Data pour 8 actions au plus, puis applique les règles de repli et de cassure.
+          description: `Lit au moins 250 jours de cours chez Twelve Data pour 8 actions au plus, puis applique les règles avec les Réglages de chaque personne.
 - Attend une minute avant chaque groupe pour respecter la limite de 8 lectures par minute.
 - N'utilise que des journées terminées, avec leur volume complet.
 - Clôture un signal actif quand son stop ou son objectif est atteint ; si les deux le sont le même jour, le stop compte.
+- Écarte les secteurs exclus, les capitalisations trop petites et les notes fondamentales sous le minimum choisi.
+- Garde un titre dont le secteur, la capitalisation ou la note est inconnu.
+- Relit les chiffres de la société chez Finnhub tous les 7 jours.
+- Note sur chaque opportunité la version des Réglages utilisée.
 - Garde seulement la cassure quand une action remplit les deux règles le même jour.
 - Ne crée pas un signal identique à un signal encore actif.
 - Ajoute la date des prochains résultats quand Finnhub la connaît, sans bloquer le signal.

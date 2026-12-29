@@ -3,7 +3,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
-import { TextField } from "@/components/fields";
+import { Choice, TextField } from "@/components/fields";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -48,13 +48,16 @@ export function UniverseList() {
     mutationFn: (stock: UniverseStock) => removeUniverseStock(stock.id),
     onSuccess: async (_, stock) => {
       await refresh();
-      const { symbol, name, exchange, currency, benchmark } = stock;
+      const { symbol, name, exchange, currency, benchmark, asset_type } = stock;
       toast(getMessages().universe.removed(symbol), {
         action: {
           label: getMessages().common.cancel,
           onClick: () =>
             restore.mutate(
-              { id: null, values: { symbol, name, exchange, currency, benchmark } },
+              {
+                id: null,
+                values: { symbol, name, exchange, currency, benchmark, asset_type },
+              },
               { onError: () => toast.error(getMessages().universe.restoreFailed(symbol)) },
             ),
         },
@@ -98,6 +101,7 @@ export function UniverseList() {
                         <span className="font-bold">{stock.symbol}</span> {stock.name}
                       </p>
                       <p className="text-sm text-muted-foreground">
+                        {stock.asset_type === "etf" && `${m.assetType.etf}, `}
                         {exchangeLabel(stock.exchange)}, {stock.currency}, {stock.benchmark}
                       </p>
                       {stock.last_error ? (
@@ -164,6 +168,9 @@ function StockForm({ stock, onDone }: { stock: UniverseStock | null; onDone: () 
   const [name, setName] = useState(stock?.name ?? "");
   const [exchange, setExchange] = useState(stock?.exchange ?? "XNAS");
   const [benchmark, setBenchmark] = useState(stock?.benchmark ?? "S&P 500");
+  const [type, setType] = useState<"action" | "etf">(
+    stock?.asset_type === "etf" ? "etf" : "action",
+  );
   const [errors, setErrors] = useState<{ symbol?: string; name?: string }>({});
   const currency = EXCHANGES[exchange]?.currency ?? stock?.currency ?? "EUR";
 
@@ -192,7 +199,14 @@ function StockForm({ stock, onDone }: { stock: UniverseStock | null; onDone: () 
     if (badSymbol || !name.trim()) return;
     save.mutate({
       id: stock?.id ?? null,
-      values: { symbol: clean, name: name.trim(), exchange, currency, benchmark },
+      values: {
+        symbol: clean,
+        name: name.trim(),
+        exchange,
+        currency,
+        benchmark,
+        asset_type: type,
+      },
     });
   }
 
@@ -217,6 +231,13 @@ function StockForm({ stock, onDone }: { stock: UniverseStock | null; onDone: () 
           error={errors.name}
         />
       </div>
+      <Choice
+        label={m.universe.type}
+        options={["action", "etf"]}
+        labels={m.assetType}
+        value={type}
+        onChange={setType}
+      />
       <div className="space-y-2">
         <Label htmlFor="place">{m.universe.exchange}</Label>
         <Select

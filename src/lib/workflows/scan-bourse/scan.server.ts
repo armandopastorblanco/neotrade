@@ -1,17 +1,24 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { FinnhubError } from "@/lib/finnhub.server";
+import { finnhubSymbol } from "@/lib/finnhub-symbol";
+import { parisNow } from "@/lib/format";
+import { readFigures } from "@/lib/fundamentals.server";
+import { readPreferences, type Preferences } from "@/lib/preferences";
 import { nextEarnings } from "@/lib/scan/earnings.server";
+import { isScanned, passesFilters, ratingOf, type StockFacts } from "@/lib/scan/evaluate";
 import { BENCHMARKS } from "@/lib/scan/exchanges";
-import { signalOutcome } from "@/lib/scan/indicators";
+import { signalOutcome, type Bar } from "@/lib/scan/indicators";
+import { packBars, readFacts, unpackBars } from "@/lib/scan/market-data";
 import {
   detectSignal,
   earningsAreSoon,
   hasHistory,
   historyDays,
-  marketIsUp,
-  type RuleSettings,
+  marketAllows,
 } from "@/lib/scan/rules";
 import { SIGNAL_HORIZON, signalThesis } from "@/lib/scan/signal-text";
 import { fetchDailyBars } from "@/lib/scan/twelve-data.server";
+import { sectorOf } from "@/lib/sectors";
 import type { Direction } from "@/lib/trading";
 
 /** Twelve Data's free plan allows 8 readings a minute, and every paid plan allows more. */
@@ -19,6 +26,10 @@ const BATCH_SIZE = 8;
 const BATCH_PAUSE_MS = 61_000;
 /** Just under the free plan's 800 readings a day, which the indices share. */
 const MAX_STOCKS = 790;
+/** Trading days on top of what the rules need, so that the settings can replay a month. */
+const REPLAY_DAYS = 30;
+const FIGURES_DAYS = 7;
+const DAY = 86_400_000;
 
 interface Stock {
   id: string;
@@ -27,19 +38,26 @@ interface Stock {
   exchange: string;
   currency: string;
   benchmark: string;
+  asset_type: string;
 }
 interface Batch {
   id: string;
   stocks: Stock[];
 }
+/** The settings of one person, with the version every signal of this scan refers to. */
+interface Person {
+  userId: string;
+  version: number;
+  preferences: Preferences;
+}
 export interface ScanPlan {
   day: string;
-  rules: RuleSettings;
+  /** Trading days to read, enough for everyone's rules. */
+  days: number;
+  people: Person[];
   benchmarks: string[];
   batches: Batch[];
 }
-/** Whether each index is above its long average, or null when it could not be read. */
-export type Trends = Record<string, boolean | null>;
 
 const keyOf = (s: { symbol: string; exchange: string | null }) => `${s.exchange}:${s.symbol}`;
 
@@ -50,15 +68,15 @@ function twelveDataKey(): string {
 }
 
 export async function loadPlan(): Promise<ScanPlan> {
-  const day = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+  const { day } = parisNow();
   const [stocks, settings, active] = await Promise.all([
     supabaseAdmin
       .from("universe")
-      .select("id, symbol, name, exchange, currency, benchmark")
+      .select("id, symbol, name, exchange, currency, benchmark, asset_type")
       .order("currency", { ascending: false })
       .order("id")
       .limit(MAX_STOCKS),
-    supabaseAdmin.from("scan_settings").select("*").single(),
+    supabaseAdmin.from("settings").select("*").order("user_id").limit(1000),
     supabaseAdmin
       .from("opportunities")
       .select("id, symbol, exchange")
@@ -80,36 +98,89 @@ export async function loadPlan(): Promise<ScanPlan> {
     if (error) throw error;
   }
 
-  const { id: _id, updated_at: _updated, ...rules } = settings.data;
+  const people = settings.data.map((row) => ({
+    userId: row.user_id,
+    version: row.version,
+    preferences: readPreferences(row),
+  }));
+  // A market nobody scans is only read where a signal still waits for its stop or its target.
+  const waiting = new Set(active.data.map(keyOf));
+  const wanted = stocks.data.filter(
+    (s) => waiting.has(keyOf(s)) || people.some((p) => isScanned(s, p.preferences)),
+  );
   const batches: Batch[] = [];
-  for (let i = 0; i < stocks.data.length; i += BATCH_SIZE) {
-    const chunk = stocks.data.slice(i, i + BATCH_SIZE);
+  for (let i = 0; i < wanted.length; i += BATCH_SIZE) {
+    const chunk = wanted.slice(i, i + BATCH_SIZE);
     batches.push({ id: chunk[0]?.id ?? "", stocks: chunk });
   }
-  const benchmarks = [...new Set(stocks.data.map((s) => s.benchmark))];
-  return { day, rules, benchmarks, batches };
+  return {
+    day,
+    days: Math.max(250, ...people.map((p) => historyDays(p.preferences))) + REPLAY_DAYS,
+    people,
+    benchmarks: [...new Set(wanted.map((s) => s.benchmark))],
+    batches,
+  };
 }
 
-export async function readTrends(plan: ScanPlan): Promise<Trends> {
-  const trends: Trends = {};
+async function saveBars(stock: { symbol: string; exchange: string }, bars: Bar[]) {
+  const { error } = await supabaseAdmin.from("market_data").upsert(
+    {
+      symbol: stock.symbol,
+      exchange: stock.exchange,
+      bars: packBars(bars) ?? [],
+      bars_on: bars.at(-1)?.date ?? null,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "symbol,exchange" },
+  );
+  if (error) throw error;
+}
+
+/** Keeps the prices of the index funds, and returns the indices that could be read. */
+export async function readIndices(plan: ScanPlan): Promise<string[]> {
+  const read: string[] = [];
   for (const name of plan.benchmarks) {
     const fund = BENCHMARKS[name];
-    const answer = fund && (await fetchDailyBars(fund, twelveDataKey(), historyDays(plan.rules)));
-    trends[name] = answer && "bars" in answer ? marketIsUp(answer.bars, plan.rules) : null;
+    const answer = fund && (await fetchDailyBars(fund, twelveDataKey(), plan.days));
+    if (!fund || !answer || "error" in answer) continue;
+    await saveBars(fund, answer.bars);
+    read.push(name);
   }
-  return trends;
+  return read;
+}
+
+interface Scan {
+  day: string;
+  days: number;
+  people: Person[];
+  readable: string[];
 }
 
 export async function scanBatch(
   batch: Batch,
-  scan: { day: string; rules: RuleSettings; trends: Trends },
+  scan: Scan,
 ): Promise<{ read: number; signals: number }> {
   await new Promise((resolve) => setTimeout(resolve, BATCH_PAUSE_MS));
+  const indices = new Map<string, Bar[]>();
+  for (const name of new Set(batch.stocks.map((s) => s.benchmark))) {
+    const fund = BENCHMARKS[name];
+    if (!fund || !scan.readable.includes(name)) continue;
+    const { data, error } = await supabaseAdmin
+      .from("market_data")
+      .select("bars")
+      .eq("symbol", fund.symbol)
+      .eq("exchange", fund.exchange)
+      .single();
+    if (error) throw error;
+    indices.set(name, unpackBars(data.bars));
+  }
+
   const total = { read: 0, signals: 0 };
   for (const stock of batch.stocks) {
-    const { error, signal, lastBar } = await scanStock(stock, scan);
+    const index = indices.get(stock.benchmark) ?? null;
+    const { error, signals, lastBar } = await scanStock(stock, index, scan);
     if (!error) total.read += 1;
-    if (signal) total.signals += 1;
+    total.signals += signals;
     const { error: saveError } = await supabaseAdmin
       .from("universe")
       .update({ last_error: error, ...(lastBar && { last_bar_on: lastBar }) })
@@ -119,17 +190,8 @@ export async function scanBatch(
   return total;
 }
 
-async function scanStock(
-  stock: Stock,
-  { day, rules, trends }: { day: string; rules: RuleSettings; trends: Trends },
-): Promise<{ error: string | null; signal: boolean; lastBar?: string | undefined }> {
-  const answer = await fetchDailyBars(stock, twelveDataKey(), historyDays(rules));
-  if ("error" in answer) return { error: answer.error, signal: false };
-  const { bars } = answer;
-  const lastBar = bars.at(-1)?.date;
-  // A public holiday can leave Friday as the latest day: never republish its old signal Tuesday.
-  const expectedDay = new Date(Date.parse(day) - 86_400_000).toISOString().slice(0, 10);
-
+/** Closes every signal of this stock whose stop or target was reached, whoever it belongs to. */
+async function closeSignals(stock: Stock, bars: Bar[]) {
   const { data: active, error } = await supabaseAdmin
     .from("opportunities")
     .select("id, direction, entry_price, stop_price, target_price, published_on")
@@ -147,37 +209,101 @@ async function scanStock(
       .eq("id", signal.id);
     if (closeError) throw closeError;
   }
+}
 
-  if (!hasHistory(bars, rules)) return { error: "history", signal: false, lastBar };
-  const marketUp = trends[stock.benchmark] ?? null;
-  if (marketUp === null) return { error: "benchmark", signal: false, lastBar };
-  const signal = marketUp && lastBar === expectedDay ? detectSignal(bars, rules) : null;
-  if (!signal) return { error: null, signal: false, lastBar };
+/** Industry, size and figures of a company, read again after 7 days. Funds have none. */
+export async function companyFacts(stock: Stock): Promise<StockFacts> {
+  if (stock.asset_type !== "action") return readFacts(stock, null);
+  const { data: saved, error } = await supabaseAdmin
+    .from("market_data")
+    .select("industry, market_cap, figures, fundamentals_at")
+    .eq("symbol", stock.symbol)
+    .eq("exchange", stock.exchange)
+    .maybeSingle();
+  if (error) throw error;
+  const age = Date.now() - Date.parse(saved?.fundamentals_at ?? "1970-01-01");
+  if (saved && age < FIGURES_DAYS * DAY) return readFacts(stock, saved);
+  try {
+    const company = await readFigures(finnhubSymbol(stock.symbol, stock.exchange));
+    const fresh = {
+      industry: company?.sector ?? null,
+      market_cap: company?.marketCap ?? null,
+      figures: company?.figures ?? null,
+    };
+    const { error: saveError } = await supabaseAdmin
+      .from("market_data")
+      .update({ ...fresh, fundamentals_at: new Date().toISOString() })
+      .eq("symbol", stock.symbol)
+      .eq("exchange", stock.exchange);
+    if (saveError) throw saveError;
+    return readFacts(stock, fresh);
+  } catch (failure) {
+    if (!(failure instanceof FinnhubError)) throw failure;
+    console.error("Figures unknown", stock.symbol, failure.reason);
+    return readFacts(stock, saved); // Old figures are better than none.
+  }
+}
 
-  const thesis = signalThesis(signal, rules);
-  const earningsOn = await nextEarnings(stock, day);
-  const { error: insertError } = await supabaseAdmin.from("opportunities").insert({
-    symbol: stock.symbol,
-    name: stock.name,
-    exchange: stock.exchange,
-    currency: stock.currency,
-    asset_type: "action",
-    direction: "achat",
-    signal_type: signal.type,
-    entry_price: signal.entry_price,
-    stop_price: Number(signal.stop_price.toFixed(4)),
-    target_price: Number(signal.target_price.toFixed(4)),
-    published_on: day,
-    next_earnings_on: earningsOn,
-    earnings_soon: earningsAreSoon(earningsOn, day, rules),
-    thesis: thesis.fr,
-    thesis_en: thesis.en,
-    thesis_es: thesis.es,
-    horizon: SIGNAL_HORIZON.fr,
-    horizon_en: SIGNAL_HORIZON.en,
-    horizon_es: SIGNAL_HORIZON.es,
-  });
-  // 23505: the same signal is already active, which the database refuses to duplicate.
-  if (insertError && insertError.code !== "23505") throw insertError;
-  return { error: null, signal: !insertError, lastBar };
+async function scanStock(
+  stock: Stock,
+  index: Bar[] | null,
+  { day, days, people }: Scan,
+): Promise<{ error: string | null; signals: number; lastBar?: string | undefined }> {
+  const answer = await fetchDailyBars(stock, twelveDataKey(), days);
+  if ("error" in answer) return { error: answer.error, signals: 0 };
+  const { bars } = answer;
+  const lastBar = bars.at(-1)?.date;
+  await saveBars(stock, bars);
+  await closeSignals(stock, bars);
+  const facts = await companyFacts(stock);
+
+  const interested = people.filter((p) => isScanned(stock, p.preferences));
+  if (interested.length === 0) return { error: null, signals: 0, lastBar };
+  const ready = interested.filter((p) => hasHistory(bars, p.preferences));
+  if (ready.length === 0) return { error: "history", signals: 0, lastBar };
+  if (index === null && ready.every((p) => p.preferences.index_filter))
+    return { error: "benchmark", signals: 0, lastBar };
+
+  // A public holiday can leave Friday as the latest day: never republish its old signal Tuesday.
+  const expectedDay = new Date(Date.parse(day) - DAY).toISOString().slice(0, 10);
+  if (lastBar !== expectedDay) return { error: null, signals: 0, lastBar };
+
+  let signals = 0;
+  let earningsOn: string | null | undefined;
+  for (const { userId, version, preferences } of ready) {
+    if (!passesFilters(facts, preferences) || !marketAllows(index, preferences)) continue;
+    const signal = detectSignal(bars, preferences);
+    if (!signal) continue;
+    if (earningsOn === undefined) earningsOn = await nextEarnings(stock, day);
+    const thesis = signalThesis(signal, preferences);
+    const { error } = await supabaseAdmin.from("opportunities").insert({
+      user_id: userId,
+      settings_version: version,
+      symbol: stock.symbol,
+      name: stock.name,
+      exchange: stock.exchange,
+      currency: stock.currency,
+      asset_type: stock.asset_type,
+      direction: "achat",
+      signal_type: signal.type,
+      entry_price: signal.entry_price,
+      stop_price: Number(signal.stop_price.toFixed(4)),
+      target_price: Number(signal.target_price.toFixed(4)),
+      published_on: day,
+      sector: sectorOf(facts.industry),
+      fundamental_score: ratingOf(facts, preferences),
+      next_earnings_on: earningsOn,
+      earnings_soon: earningsAreSoon(earningsOn, day, preferences),
+      thesis: thesis.fr,
+      thesis_en: thesis.en,
+      thesis_es: thesis.es,
+      horizon: SIGNAL_HORIZON.fr,
+      horizon_en: SIGNAL_HORIZON.en,
+      horizon_es: SIGNAL_HORIZON.es,
+    });
+    // 23505: the same signal is already active, which the database refuses to duplicate.
+    if (error && error.code !== "23505") throw error;
+    if (!error) signals += 1;
+  }
+  return { error: null, signals, lastBar };
 }

@@ -34,9 +34,13 @@ const round = (value: number | null) => (value === null ? null : Math.round(valu
 const isNegative = (value: number | null) => (value === null ? null : value < 0);
 
 /** The figures of a company, or null when Finnhub does not know it. */
-export async function readFigures(
-  symbol: string,
-): Promise<{ name: string; sector: string | null; figures: Figures } | null> {
+export async function readFigures(symbol: string): Promise<{
+  name: string;
+  sector: string | null;
+  /** In millions, in the currency of the stock. */
+  marketCap: number | null;
+  figures: Figures;
+} | null> {
   const [profile, { metric, series }] = await Promise.all([
     finnhub("/stock/profile2", { symbol }, profileSchema),
     finnhub("/stock/metric", { symbol, metric: "all" }, metricSchema),
@@ -97,7 +101,12 @@ export async function readFigures(
     paysDividend: dividend !== null ? dividend > 0 : payout === null ? null : payout > 0,
   };
   if (CRITERIA.every((c) => figures[FIGURE[c]] === null)) return null;
-  return { name: profile.name || symbol, sector: profile.finnhubIndustry || null, figures };
+  return {
+    name: profile.name || symbol,
+    sector: profile.finnhubIndustry || null,
+    marketCap: market,
+    figures,
+  };
 }
 
 /** What the model reads about one criterion: the measure, its value, and what replaces it. */

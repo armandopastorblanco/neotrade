@@ -1,4 +1,5 @@
 import type { Lang } from "@/lib/i18n";
+import type { Sector } from "@/lib/sectors";
 
 export type AssetType = "action" | "etf" | "crypto";
 export type Direction = "achat" | "vente";
@@ -189,11 +190,27 @@ export function computeStats(trades: TradeLike[], startingCapital: number): Trad
 
 /** Data only: the page that shows an alert writes its text in the current language. */
 export type Alert = { id: string; date: string } & (
-  | { kind: "opportunite"; symbol: string; opportunityId: string }
+  | { kind: "opportunite"; symbol: string; opportunityId: string; watched: boolean }
   | { kind: "stop"; symbol: string }
   | { kind: "risque"; symbol: string; share: number; limit: number }
   | { kind: "serie"; count: number }
+  | { kind: "positions"; count: number; limit: number }
+  | { kind: "secteur"; sector: Sector; share: number; limit: number }
 );
+
+/** Value of the open trades in each sector, for the symbols whose sector is known. */
+export function sectorExposure(
+  trades: Pick<TradeLike, "symbol" | "entry_price" | "exit_price" | "size">[],
+  sectors: Record<string, Sector>,
+): Map<Sector, number> {
+  const exposure = new Map<Sector, number>();
+  for (const t of trades) {
+    const sector = sectors[t.symbol];
+    if (t.exit_price !== null || !sector) continue;
+    exposure.set(sector, (exposure.get(sector) ?? 0) + t.entry_price * t.size);
+  }
+  return exposure;
+}
 
 export interface AlertInput {
   opportunities: {
@@ -202,11 +219,17 @@ export interface AlertInput {
     asset_type: AssetType;
     published_on: string;
     status: OpportunityStatus;
+    /** Set when the scan found it with the person's own settings. */
+    signal_type: SignalType | null;
   }[];
   watchlist: { symbol: string; asset_type: AssetType }[];
   trades: TradeLike[];
   capital: number;
   riskPercent: number;
+  maxPositions: number;
+  maxSectorPercent: number;
+  /** Sector of each symbol the scan knows. */
+  sectors: Record<string, Sector>;
 }
 
 export const LOSING_STREAK = 3;
@@ -217,12 +240,14 @@ export function computeAlerts(input: AlertInput): Alert[] {
 
   const watched = new Set(watchlist.map((w) => `${w.asset_type}:${w.symbol}`));
   for (const o of opportunities) {
-    if (o.status !== "nouvelle" || !watched.has(`${o.asset_type}:${o.symbol}`)) continue;
+    const isWatched = watched.has(`${o.asset_type}:${o.symbol}`);
+    if (o.status !== "nouvelle" || (!isWatched && !o.signal_type)) continue;
     alerts.push({
       id: `opportunite-${o.id}`,
       kind: "opportunite",
       symbol: o.symbol,
       opportunityId: o.id,
+      watched: isWatched,
       date: o.published_on,
     });
   }
@@ -252,6 +277,19 @@ export function computeAlerts(input: AlertInput): Alert[] {
     }
   }
 
+  const open = trades.filter((t) => t.exit_price === null);
+  const latest = open.reduce((day, t) => (t.opened_on > day ? t.opened_on : day), "");
+  if (open.length > input.maxPositions) {
+    const limits = { count: open.length, limit: input.maxPositions };
+    alerts.push({ id: "positions", kind: "positions", ...limits, date: latest });
+  }
+  for (const [sector, value] of capital > 0 ? sectorExposure(open, input.sectors) : []) {
+    const share = (value / capital) * 100;
+    if (share <= input.maxSectorPercent + 1e-6) continue;
+    const limits = { sector, share, limit: input.maxSectorPercent };
+    alerts.push({ id: `secteur-${sector}`, kind: "secteur", ...limits, date: latest });
+  }
+
   const closed = closedInOrder(trades);
   let streak = 0;
   while (streak < closed.length && (closed[closed.length - 1 - streak]?.pnl ?? 0) < 0) streak++;
@@ -265,4 +303,24 @@ export function computeAlerts(input: AlertInput): Alert[] {
   }
 
   return alerts.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** Problems on open positions first, then watched assets, then other signals. */
+const priority = (a: Alert) => (a.kind !== "opportunite" ? 0 : a.watched ? 1 : 2);
+
+/** At most `max` alerts for each day, and none for today before the chosen hour. */
+export function limitAlerts(
+  alerts: Alert[],
+  limits: { max: number; hour: number },
+  now: { day: string; hour: number },
+): Alert[] {
+  const counts = new Map<string, number>();
+  return [...alerts]
+    .sort((a, b) => b.date.localeCompare(a.date) || priority(a) - priority(b))
+    .filter((a) => {
+      if (a.date >= now.day && now.hour < limits.hour) return false;
+      const count = (counts.get(a.date) ?? 0) + 1;
+      counts.set(a.date, count);
+      return count <= limits.max;
+    });
 }

@@ -12,13 +12,10 @@ import { toast } from "sonner";
 
 import { DirectionTag } from "@/components/direction-tag";
 import { PriceLadder } from "@/components/price-ladder";
+import { Stars } from "@/components/stars";
 import { Button } from "@/components/ui/button";
-import {
-  opportunitiesQuery,
-  opportunityText,
-  setOpportunityStatus,
-  type Opportunity,
-} from "@/lib/data";
+import { opportunityText } from "@/lib/alert-text";
+import { opportunitiesQuery, setOpportunityStatus, type Opportunity } from "@/lib/data";
 import { finnhubSymbol } from "@/lib/finnhub-symbol";
 import { formatDate, formatNumber } from "@/lib/format";
 import { getMessages, useI18n } from "@/lib/i18n";
@@ -81,6 +78,23 @@ export function OpportunityCard({ opportunity: o }: { opportunity: Opportunity }
             {o.signal_type && (
               <li className="rounded-md bg-secondary px-2 py-1">
                 {m.opportunities.signal[o.signal_type]}
+              </li>
+            )}
+            {o.signal_type && o.asset_type === "action" && (
+              <li
+                className={cn(
+                  "inline-flex items-center rounded-md bg-secondary px-2 py-1",
+                  o.fundamental_score === null && "text-muted-foreground",
+                )}
+              >
+                {o.fundamental_score === null ? (
+                  m.opportunities.ratingUnknown
+                ) : (
+                  <>
+                    <span className="sr-only">{m.opportunities.rating} </span>
+                    <Stars value={o.fundamental_score} />
+                  </>
+                )}
               </li>
             )}
             {o.close_reason && o.closed_on ? (

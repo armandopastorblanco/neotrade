@@ -1,6 +1,6 @@
 import { useSuspenseQueries } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, Flame, ShieldAlert, ShieldOff, Target } from "lucide-react";
+import { ArrowRight, Flame, Layers, PieChart, ShieldAlert, ShieldOff, Target } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { DirectionTag } from "@/components/direction-tag";
@@ -9,18 +9,33 @@ import { PageHeader } from "@/components/page-header";
 import { PriceLadder } from "@/components/price-ladder";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/route-states";
 import { Button } from "@/components/ui/button";
+import { alertText } from "@/lib/alert-text";
 import {
   opportunitiesQuery,
-  opportunityText,
+  sectorsQuery,
   settingsQuery,
   tradesQuery,
   watchlistQuery,
   type Opportunity,
 } from "@/lib/data";
-import { formatDate, formatMoney, formatNumber, formatPercent, todayISO } from "@/lib/format";
-import { getLocale, useI18n, type Lang, type Messages } from "@/lib/i18n";
+import {
+  formatDate,
+  formatMoney,
+  formatNumber,
+  formatPercent,
+  parisNow,
+  todayISO,
+} from "@/lib/format";
+import { getLocale, useI18n } from "@/lib/i18n";
 import { pageMeta } from "@/lib/page-meta";
-import { computeAlerts, computeStats, openRisk, riskReward, type Alert } from "@/lib/trading";
+import {
+  computeAlerts,
+  computeStats,
+  limitAlerts,
+  openRisk,
+  riskReward,
+  type Alert,
+} from "@/lib/trading";
 
 export const Route = createFileRoute("/_authenticated/tableau-de-bord")({
   head: () => pageMeta("dashboard"),
@@ -30,6 +45,7 @@ export const Route = createFileRoute("/_authenticated/tableau-de-bord")({
       queryClient.ensureQueryData(watchlistQuery),
       queryClient.ensureQueryData(tradesQuery),
       queryClient.ensureQueryData(settingsQuery),
+      queryClient.ensureQueryData(sectorsQuery),
     ]),
   component: DashboardPage,
   pendingComponent: RoutePending,
@@ -42,14 +58,21 @@ const ALERT_ICONS: Record<Alert["kind"], typeof Target> = {
   stop: ShieldOff,
   risque: ShieldAlert,
   serie: Flame,
+  positions: Layers,
+  secteur: PieChart,
 };
 
 function DashboardPage() {
   const { m, lang } = useI18n();
-  const [{ data: opportunities }, { data: watchlist }, { data: trades }, { data: settings }] =
-    useSuspenseQueries({
-      queries: [opportunitiesQuery, watchlistQuery, tradesQuery, settingsQuery],
-    });
+  const [
+    { data: opportunities },
+    { data: watchlist },
+    { data: trades },
+    { data: settings },
+    { data: sectors },
+  ] = useSuspenseQueries({
+    queries: [opportunitiesQuery, watchlistQuery, tradesQuery, settingsQuery, sectorsQuery],
+  });
 
   const stats = computeStats(trades, settings.capital);
   const capital = settings.capital + stats.realized;
@@ -59,13 +82,19 @@ function DashboardPage() {
   const withoutStop = open.filter((t) => openRisk(t) === null).length;
   const money = (value: number, signed = false) => formatMoney(value, settings.currency, signed);
 
-  const alerts = computeAlerts({
+  const alertsOn = settings.notification_channels.includes("app");
+  const all = computeAlerts({
     opportunities,
     watchlist,
     trades,
     capital,
     riskPercent: settings.risk_percent,
-  }).slice(0, 5);
+    maxPositions: settings.max_open_positions,
+    maxSectorPercent: settings.max_sector_percent,
+    sectors,
+  });
+  const limits = { max: settings.max_daily_alerts, hour: settings.notification_hour };
+  const alerts = alertsOn ? limitAlerts(all, limits, parisNow()).slice(0, 10) : [];
 
   const active = opportunities.filter((o) => o.status !== "ignoree");
   const today = active.filter((o) => o.published_on === todayISO());
@@ -189,40 +218,14 @@ function DashboardPage() {
               })}
             </ul>
           ) : (
-            <p className="text-sm text-muted-foreground">{m.dashboard.noAlert}</p>
+            <p className="text-sm text-muted-foreground">
+              {alertsOn ? m.dashboard.noAlert : m.dashboard.alertsOff}
+            </p>
           )}
         </section>
       </div>
     </>
   );
-}
-
-function alertText(
-  alert: Alert,
-  opportunities: Opportunity[],
-  m: Messages,
-  lang: Lang,
-): { title: string; detail: string } {
-  switch (alert.kind) {
-    case "opportunite": {
-      const match = opportunities.find((o) => o.id === alert.opportunityId);
-      return {
-        title: m.alerts.opportunity(alert.symbol),
-        detail: match
-          ? m.alerts.opportunityDetail(match.direction, opportunityText(match, lang).horizon)
-          : "",
-      };
-    }
-    case "stop":
-      return { title: m.alerts.noStop(alert.symbol), detail: m.alerts.noStopDetail };
-    case "risque":
-      return {
-        title: m.alerts.risk(alert.symbol, formatPercent(alert.share)),
-        detail: m.alerts.riskDetail(formatPercent(alert.limit)),
-      };
-    case "serie":
-      return { title: m.alerts.streak(alert.count), detail: m.alerts.streakDetail };
-  }
 }
 
 function marketOf(opportunities: Opportunity[], opportunityId: string): string {
