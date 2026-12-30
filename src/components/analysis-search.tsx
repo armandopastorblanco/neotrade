@@ -14,7 +14,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { searchStocks } from "@/lib/fundamentals.functions";
+import { searchStocks, type StockMatch } from "@/lib/fundamentals.functions";
 import { useI18n } from "@/lib/i18n";
 
 const TYPING_PAUSE_MS = 350;
@@ -49,13 +49,43 @@ export function AnalysisSearch() {
 function Search() {
   const { m } = useI18n();
   const navigate = useNavigate();
-  const search = useServerFn(searchStocks);
   const [text, setText] = useState("");
+  return (
+    <StockSearch
+      value={text}
+      onValueChange={setText}
+      inputLabel={m.fundamentals.searchHelp}
+      onSelect={(match) =>
+        void navigate({ to: "/analyse/$symbol", params: { symbol: match.symbol } })
+      }
+    />
+  );
+}
+
+interface StockSearchProps {
+  value: string;
+  onValueChange: (value: string) => void;
+  onSelect: (match: StockMatch) => void;
+  inputLabel: string;
+  id?: string;
+}
+
+/** The same stock lookup, usable in the analysis dialog or in a form field. */
+export function StockSearch({
+  value,
+  onValueChange,
+  onSelect,
+  inputLabel,
+  id,
+}: StockSearchProps) {
+  const { m } = useI18n();
+  const search = useServerFn(searchStocks);
   const [query, setQuery] = useState("");
+  const [dismissed, setDismissed] = useState(false);
   useEffect(() => {
-    const timer = setTimeout(() => setQuery(text.trim()), TYPING_PAUSE_MS);
+    const timer = setTimeout(() => setQuery(value.trim()), TYPING_PAUSE_MS);
     return () => clearTimeout(timer);
-  }, [text]);
+  }, [value]);
 
   const { data, isFetching, isError } = useQuery({
     queryKey: ["stock-search", query],
@@ -64,49 +94,54 @@ function Search() {
     staleTime: 10 * 60 * 1000,
     retry: false,
   });
-  const waiting = isFetching || text.trim() !== query;
+  const waiting = isFetching || value.trim() !== query;
   const failure = isError ? "unavailable" : data?.error;
   const matches = data && !data.error && "matches" in data ? data.matches : [];
+  const showResults = !dismissed && value.trim().length > 0;
 
   return (
-    <Command shouldFilter={false} className="rounded-md border border-input bg-transparent">
+    <Command shouldFilter={false} className="h-auto rounded-md border border-input bg-transparent">
       <CommandInput
-        value={text}
-        onValueChange={setText}
+        id={id}
+        value={value}
+        onValueChange={(next) => {
+          setDismissed(false);
+          onValueChange(next);
+        }}
         maxLength={60}
+        autoComplete="off"
         placeholder={m.fundamentals.searchPlaceholder}
-        aria-label={m.fundamentals.searchHelp}
+        aria-label={inputLabel}
         className="text-base md:text-sm"
       />
-      <CommandList className="max-h-[50vh]">
-        {text.trim() && (
-          <>
-            {(waiting || failure || matches.length === 0) && (
-              <p role="status" className="px-3 py-4 text-sm text-muted-foreground">
-                {waiting
-                  ? m.fundamentals.searching
-                  : failure
-                    ? m.fundamentals.failures[failure]
-                    : m.fundamentals.noMatch}
-              </p>
-            )}
-            {!waiting &&
-              matches.map((match) => (
-                <CommandItem
-                  key={match.symbol}
-                  value={match.symbol}
-                  className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-3 py-3"
-                  onSelect={() =>
-                    void navigate({ to: "/analyse/$symbol", params: { symbol: match.symbol } })
-                  }
-                >
-                  <span className="truncate">{match.name}</span>
-                  <span className="font-semibold">{match.symbol}</span>
-                </CommandItem>
-              ))}
-          </>
-        )}
-      </CommandList>
+      {showResults && (
+        <CommandList className="max-h-[50vh]">
+          {(waiting || failure || matches.length === 0) && (
+            <p role="status" className="px-3 py-4 text-sm text-muted-foreground">
+              {waiting
+                ? m.fundamentals.searching
+                : failure
+                  ? m.fundamentals.failures[failure]
+                  : m.fundamentals.noMatch}
+            </p>
+          )}
+          {!waiting &&
+            matches.map((match) => (
+              <CommandItem
+                key={match.symbol}
+                value={match.symbol}
+                className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-3 py-3"
+                onSelect={() => {
+                  setDismissed(true);
+                  onSelect(match);
+                }}
+              >
+                <span className="truncate">{match.name}</span>
+                <span className="font-semibold">{match.symbol}</span>
+              </CommandItem>
+            ))}
+        </CommandList>
+      )}
     </Command>
   );
 }

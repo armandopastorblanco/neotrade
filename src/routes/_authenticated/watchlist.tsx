@@ -13,13 +13,14 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
-import { AnalysisSearch } from "@/components/analysis-search";
+import { AnalysisSearch, StockSearch } from "@/components/analysis-search";
 import { ChartButton } from "@/components/chart-button";
 import { Choice, TextField } from "@/components/fields";
 import { PageHeader } from "@/components/page-header";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/route-states";
 import { Stars } from "@/components/stars";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -209,14 +210,21 @@ function WatchedAssets() {
               }}
               error={error && m.watchlist[error]}
             />
-            <TextField
-              label={m.watchlist.name}
-              placeholder="Bitcoin"
-              maxLength={80}
-              autoComplete="off"
-              value={name}
-              onChange={setName}
-            />
+            <div className="space-y-2">
+              <Label htmlFor="watchlist-name">{m.watchlist.name}</Label>
+              <StockSearch
+                id="watchlist-name"
+                inputLabel={m.watchlist.name}
+                value={name}
+                onValueChange={setName}
+                onSelect={(match) => {
+                  setName(match.name);
+                  setSymbol(match.symbol);
+                  setType("action");
+                  setError(undefined);
+                }}
+              />
+            </div>
           </div>
           <Choice
             label={m.watchlist.type}
