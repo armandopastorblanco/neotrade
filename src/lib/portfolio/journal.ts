@@ -13,7 +13,7 @@ export interface ImportedTrade extends TradeLike {
   ticker: string;
   result: number | null;
   resultEur: number | null;
-  /** Net dividends received for this ticker, including tax corrections. */
+  /** Net dividends received by the shares of this card only, tax corrections included. */
   dividends: number;
   dividendsEur: number;
 }
@@ -31,26 +31,16 @@ export function latentGain(positions: Pick<ValuedPosition, "gainEur">[]): number
 export function importedJournal(movements: Movement[], mappings: Mapping[]): ImportedTrade[] {
   const book = computeBook(movements);
   const byKey = new Map(mappings.map((m) => [titleKey(m), m]));
-  const dividends = new Map<string, { amount: number; amountEur: number }>();
-  for (const row of book.dividends) {
-    const key = titleKey(row);
-    const total = dividends.get(key) ?? { amount: 0, amountEur: 0 };
-    total.amount += row.amount;
-    total.amountEur += row.amountEur;
-    dividends.set(key, total);
-  }
-  const base = (t: Title) => {
-    const dividend = dividends.get(titleKey(t));
-    return {
-      ...t,
-      symbol: byKey.get(titleKey(t))?.symbol ?? t.ticker,
-      name: byKey.get(titleKey(t))?.name ?? null,
-      direction: "achat" as const,
-      stop_price: null,
-      dividends: dividend?.amount ?? 0,
-      dividendsEur: dividend?.amountEur ?? 0,
-    };
-  };
+  const base = (t: Title & Pick<ImportedTrade, "dividends" | "dividendsEur">) => ({
+    ticker: t.ticker,
+    currency: t.currency,
+    symbol: byKey.get(titleKey(t))?.symbol ?? t.ticker,
+    name: byKey.get(titleKey(t))?.name ?? null,
+    direction: "achat" as const,
+    stop_price: null,
+    dividends: t.dividends,
+    dividendsEur: t.dividendsEur,
+  });
   return [
     ...book.sales.map((s) => ({
       ...base(s),

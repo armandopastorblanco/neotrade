@@ -27,9 +27,16 @@ export interface OpenPosition extends Title {
   averageCost: number;
   /** Day of the first purchase since the position was last empty. */
   openedOn: string;
-  /** Net of tax corrections, over all the time the stock was held. */
+  /** Net of tax corrections: only the part of the shares still held, see `DividendShare`. */
   dividends: number;
+  dividendsEur: number;
 }
+
+/**
+ * A dividend belongs to the shares held the day it is paid, and each sale leaves with the part of
+ * the shares it sold, exactly like the average cost: the parts always add up to what was received.
+ */
+type DividendShare = Pick<OpenPosition, "dividends" | "dividendsEur">;
 
 export interface ClosedPosition extends Title {
   openedOn: string;
@@ -41,7 +48,7 @@ export interface ClosedPosition extends Title {
   percent: number;
 }
 
-export interface Sale extends Title {
+export interface Sale extends Title, DividendShare {
   id: string;
   occurredAt: string;
   openedOn: string;
@@ -91,10 +98,9 @@ export function countable(movements: Movement[]): (Movement & { at: string })[] 
     .sort((a, b) => a.at.localeCompare(b.at));
 }
 
-interface Holding extends TitleCount {
+interface Holding extends TitleCount, DividendShare {
   cost: number;
   openedOn: string;
-  dividends: number;
   /** Of the current position only. */
   paid: number;
   result: number;
@@ -154,6 +160,7 @@ export function computeBook(movements: Movement[], before = "9999"): Book {
       cost: 0,
       openedOn: day,
       dividends: 0,
+      dividendsEur: 0,
       paid: 0,
       result: 0,
       resultEur: 0,
@@ -186,9 +193,14 @@ export function computeBook(movements: Movement[], before = "9999"): Book {
         const known = Math.min(units, before);
         const cost = before > 0 ? (title.cost * known) / before : 0;
         const result = units > 0 ? (proceeds * known) / units - cost : 0;
+        const part = before > 0 ? known / before : 0;
+        const dividends = title.dividends * part;
+        const dividendsEur = title.dividendsEur * part;
         title.sold += units;
         title.remaining = clean(title.remaining - units);
         title.cost = title.remaining <= 0 ? 0 : title.cost - cost;
+        title.dividends = title.remaining <= 0 ? 0 : title.dividends - dividends;
+        title.dividendsEur = title.remaining <= 0 ? 0 : title.dividendsEur - dividendsEur;
         if (known > 0) {
           realize(result);
           book.sales.push({
@@ -203,6 +215,8 @@ export function computeBook(movements: Movement[], before = "9999"): Book {
             date: day,
             result,
             resultEur: inEur(result),
+            dividends,
+            dividendsEur,
           });
         }
         if (title.remaining === 0 && known > 0) {
@@ -235,7 +249,19 @@ export function computeBook(movements: Movement[], before = "9999"): Book {
       case "dividende":
       case "impot":
         addCash(amount);
-        title.dividends += amount;
+        if (title.remaining > 0) {
+          title.dividends += amount;
+          title.dividendsEur += inEur(amount);
+        } else {
+          // Paid after the last share was sold: it belongs to the shares sold that last day.
+          const sales = book.sales.filter((s) => titleKey(s) === key);
+          const last = sales.filter((s) => s.date === sales.at(-1)?.date);
+          const sold = last.reduce((sum, s) => sum + s.quantity, 0);
+          for (const s of last) {
+            s.dividends += (amount * s.quantity) / sold;
+            s.dividendsEur += (inEur(amount) * s.quantity) / sold;
+          }
+        }
         book.dividendsEur += inEur(amount);
         book.dividends.push({
           ticker,
@@ -250,7 +276,7 @@ export function computeBook(movements: Movement[], before = "9999"): Book {
   }
 
   for (const t of held.values()) {
-    const { ticker, currency, cost, openedOn, dividends, remaining } = t;
+    const { ticker, currency, cost, openedOn, dividends, dividendsEur, remaining } = t;
     const { bought, sold, split } = t;
     book.titles.push({ ticker, currency, bought, sold, split, remaining });
     if (remaining > 0)
@@ -262,6 +288,7 @@ export function computeBook(movements: Movement[], before = "9999"): Book {
         averageCost: cost / remaining,
         openedOn,
         dividends,
+        dividendsEur,
       });
   }
   return book;
@@ -355,7 +382,7 @@ export function valueBook(
   return { positions, cashEur, knownEur, totalEur, missing, gain };
 }
 
-/** Gain or loss plus the net dividends already received for the same stock. */
+/** Gain or loss plus the net dividends received by the same shares. */
 export function totalWithDividends(gain: number | null, dividends: number): number | null {
   return gain === null ? null : gain + dividends;
 }

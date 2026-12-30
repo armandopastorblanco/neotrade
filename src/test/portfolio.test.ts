@@ -37,13 +37,55 @@ describe("Journal depuis le Sheet", () => {
     expect(totalWithDividends(null, 5)).toBeNull();
   });
 
-  it("reprend les dividendes cumulés du titre sur chaque carte importée", () => {
-    const entries = importedJournal(movements(), []);
-    expect(entries).toHaveLength(2);
-    for (const entry of entries) {
-      expect(entry.dividends).toBe(2);
-      expect(entry.dividendsEur).toBeCloseTo(2 / 1.2);
-    }
+  it("partage un dividende entre les actions vendues ensuite et celles encore détenues", () => {
+    const entries = importedJournal(
+      parse(
+        `${D("01-01")},X,BUY - MARKET,100,USD 10,USD 1000,USD,1`,
+        `${D("02-01")},X,DIVIDEND,,,USD 110,USD,1.1`,
+        `${D("02-02")},X,DIVIDEND TAX (CORRECTION),,,USD -10,USD,1`,
+        `${D("03-01")},X,SELL - LIMIT,30,USD 12,USD 360,USD,1`,
+        `${D("04-01")},X,SELL - LIMIT,20,USD 12,USD 240,USD,1`,
+      ).movements,
+      [],
+    );
+    const share = (size: number) => entries.find((t) => t.size === size);
+    expect(share(30)?.dividends).toBeCloseTo(30);
+    expect(share(30)?.dividendsEur).toBeCloseTo(27);
+    expect(share(20)?.dividends).toBeCloseTo(20);
+    expect(share(50)?.dividends).toBeCloseTo(50);
+    expect(share(50)?.dividendsEur).toBeCloseTo(45);
+  });
+
+  it("n'attribue pas à une vente un dividende versé après elle", () => {
+    const [sale, open] = [true, false].map((closed) =>
+      importedJournal(movements(), []).find((t) => (t.closed_on !== null) === closed),
+    );
+    expect(sale?.dividends).toBe(0);
+    expect(open?.dividends).toBe(2);
+    expect(open?.dividendsEur).toBeCloseTo(2 / 1.2);
+  });
+
+  it("un titre racheté repart sans les dividendes de la position soldée", () => {
+    const b = book(
+      `${D("01-01")},X,BUY - MARKET,10,EUR 10,EUR 100,EUR,1`,
+      `${D("02-01")},X,DIVIDEND,,,EUR 8,EUR,1`,
+      `${D("03-01")},X,SELL - LIMIT,10,EUR 10,EUR 100,EUR,1`,
+      `${D("04-01")},X,BUY - MARKET,5,EUR 10,EUR 50,EUR,1`,
+      `${D("05-01")},X,DIVIDEND,,,EUR 3,EUR,1`,
+    );
+    expect(b.sales[0]?.dividends).toBe(8);
+    expect(b.open[0]?.dividends).toBe(3);
+  });
+
+  it("un dividende versé après la vente totale va aux ventes du dernier jour, selon leur quantité", () => {
+    const b = book(
+      `${D("01-01")},X,BUY - MARKET,50,EUR 10,EUR 500,EUR,1`,
+      `${D("02-01")},X,SELL - LIMIT,10,EUR 10,EUR 100,EUR,1`,
+      `2024-03-01T10:00:00Z,X,SELL - LIMIT,30,EUR 10,EUR 300,EUR,1`,
+      `2024-03-01T11:00:00Z,X,SELL - LIMIT,10,EUR 10,EUR 100,EUR,1`,
+      `${D("03-10")},X,DIVIDEND,,,EUR 20,EUR,1`,
+    );
+    expect(b.sales.map((s) => s.dividends)).toEqual([0, 15, 5]);
   });
 
   it("affiche chaque vente partielle et le solde ouvert, au coût pondéré avec frais, division et retour de capital", () => {
