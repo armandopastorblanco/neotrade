@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Check, Plus } from "lucide-react";
+import { Check, ExternalLink, Plus, TriangleAlert } from "lucide-react";
+import type { ReactNode } from "react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/page-header";
@@ -9,6 +10,7 @@ import { RouteError, RouteNotFound, RoutePending } from "@/components/route-stat
 import { Stars } from "@/components/stars";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isOutdated } from "@/lib/annual-figures";
 import { addToWatchlist, watchlistQuery } from "@/lib/data";
 import { plainSymbol } from "@/lib/finnhub-symbol";
 import { formatNumber, formatPercent } from "@/lib/format";
@@ -18,6 +20,7 @@ import {
   UNITS,
   type Criterion,
   type FundamentalReport,
+  type ReportSource,
 } from "@/lib/fundamentals";
 import { getFundamentalReport } from "@/lib/fundamentals.functions";
 import { getLocale, getMessages, useI18n, type Messages } from "@/lib/i18n";
@@ -79,11 +82,12 @@ function AnalysisPage() {
 function Report({ report }: { report: FundamentalReport }) {
   const { m } = useI18n();
   const { comments, global } = report;
-  const date = new Date(report.date).toLocaleDateString(getLocale(), {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
+  const longDate = (iso: string) =>
+    new Date(iso).toLocaleDateString(getLocale(), {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
   return (
     <article className="max-w-3xl">
       <PageHeader
@@ -116,6 +120,7 @@ function Report({ report }: { report: FundamentalReport }) {
         ) : (
           <p className="mt-4 text-sm text-muted-foreground">{m.fundamentals.noComments}</p>
         )}
+        <Source source={report.source} />
         <WatchlistButton report={report} />
       </section>
 
@@ -126,10 +131,55 @@ function Report({ report }: { report: FundamentalReport }) {
       </ul>
 
       <footer className="mt-5 space-y-1 text-sm text-muted-foreground">
-        <p>{m.fundamentals.dataDate(date)}</p>
+        <p>{m.fundamentals.dataDate(longDate(report.date), longDate(report.keptUntil))}</p>
         {comments && <p>{m.fundamentals.aiNote}</p>}
       </footer>
     </article>
+  );
+}
+
+/** Where the figures come from, and why they may need caution. */
+function Source({ source }: { source: ReportSource }) {
+  const { m, lang } = useI18n();
+  const year = source.yearEnd?.slice(0, 4) ?? "";
+  const label = {
+    esef: m.fundamentals.annualReport(year),
+    yahoo: m.fundamentals.yahoo(year),
+    finnhub: "Finnhub",
+  }[source.provider];
+  return (
+    <div className="mt-4 space-y-2 text-sm">
+      <p>
+        <span className="text-muted-foreground">
+          {m.fundamentals.source}
+          {lang === "fr" ? " : " : ": "}
+        </span>
+        {source.url ? (
+          <a
+            href={source.url}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 font-medium underline underline-offset-4"
+          >
+            {label}
+            <ExternalLink className="size-3.5" aria-hidden="true" />
+          </a>
+        ) : (
+          <span className="font-medium">{label}</span>
+        )}
+      </p>
+      {source.yearEnd && isOutdated(source.yearEnd) && <Caution>{m.fundamentals.outdated}</Caution>}
+      {source.fallback && <Caution>{m.fundamentals.fallback}</Caution>}
+    </div>
+  );
+}
+
+function Caution({ children }: { children: ReactNode }) {
+  return (
+    <p className="flex items-start gap-2 font-medium">
+      <TriangleAlert className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+      {children}
+    </p>
   );
 }
 
@@ -144,6 +194,7 @@ function figureText(c: Criterion, { figures: f }: FundamentalReport, m: Messages
 
 function CriterionRow({ criterion, report }: { criterion: Criterion; report: FundamentalReport }) {
   const { m, lang } = useI18n();
+  const { yearEnd } = report.source;
   const score = report.scores[criterion];
   const figure = figureText(criterion, report, m.fundamentals);
   const comment = report.comments?.criteria[criterion];
@@ -159,7 +210,9 @@ function CriterionRow({ criterion, report }: { criterion: Criterion; report: Fun
         )}
       </div>
       <p className="mt-1 text-sm text-muted-foreground">
-        {m.fundamentals.measures[criterion]}
+        {criterion === "valuation" && yearEnd
+          ? m.fundamentals.perOfYear(yearEnd.slice(0, 4))
+          : m.fundamentals.measures[criterion]}
         {figure && (
           <>
             {lang === "fr" ? " : " : ": "}

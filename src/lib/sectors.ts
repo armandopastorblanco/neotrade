@@ -13,7 +13,7 @@ export const SECTORS = [
 ] as const;
 export type Sector = (typeof SECTORS)[number];
 
-/** Finnhub's industries, gathered into the eleven usual sectors. */
+/** Finnhub's industries and Yahoo's sectors, gathered into the eleven usual sectors. */
 const INDUSTRIES: Record<Sector, RegExp> = {
   communication:
     /^(media|communication services|telecommunication|entertainment|interactive media)/i,
@@ -23,9 +23,11 @@ const INDUSTRIES: Record<Sector, RegExp> = {
   realEstate: /real estate|reit/i,
   utilities: /utilit/i,
   energy: /^(energy|oil)/i,
-  materials: /chemical|metal|mining|packaging|paper|construction materials/i,
-  staples: /beverage|food|tobacco|^consumer products|household|personal products/i,
-  discretionary: /auto|retail|hotel|leisure|textile|luxury|distributor|diversified consumer/i,
+  materials: /chemical|metal|mining|packaging|paper|construction materials|basic materials/i,
+  staples:
+    /beverage|food|tobacco|^consumer products|household|personal products|consumer defensive/i,
+  discretionary:
+    /auto|retail|hotel|leisure|textile|luxury|distributor|diversified consumer|consumer cyclical/i,
   industrials:
     /aerospace|airline|building|construction|electrical|industrial|logistic|machinery|marine|professional|commercial|road|rail|trading|transport/i,
 };

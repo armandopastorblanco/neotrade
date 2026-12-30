@@ -9,6 +9,7 @@ import {
   type Comments,
   type Criterion,
   type Figures,
+  type ReportSource,
   type Scores,
 } from "@/lib/fundamentals";
 
@@ -110,11 +111,17 @@ export async function readFigures(symbol: string): Promise<{
 }
 
 /** What the model reads about one criterion: the measure, its value, and what replaces it. */
-function describe(c: Criterion, f: Figures): Record<string, string | number | null> {
+function describe(
+  c: Criterion,
+  f: Figures,
+  yearly: boolean,
+): Record<string, string | number | null> {
   switch (c) {
     case "valuation":
       return {
-        mesure: "PER, cours / bénéfice par action des 12 derniers mois (nombre de fois)",
+        mesure: yearly
+          ? "PER, capitalisation / résultat net du dernier exercice publié (nombre de fois)"
+          : "PER, cours / bénéfice par action des 12 derniers mois (nombre de fois)",
         valeur: f.loss ? "bénéfice négatif" : f.per,
       };
     case "growth":
@@ -150,11 +157,12 @@ Règles :
 
 /** French comments on the figures. The model never sees the stars, so it cannot argue with them. */
 export async function writeComments(
-  company: { name: string; sector: string | null; figures: Figures },
+  company: { name: string; sector: string | null; figures: Figures; source: ReportSource },
   scores: Scores,
 ): Promise<Comments | null> {
   const rated = CRITERIA.filter((c) => scores[c].stars !== null);
   if (rated.length === 0) return null;
+  const { yearEnd } = company.source;
   const text = { type: "string" as const };
   try {
     const stream = await streamResponse({
@@ -163,7 +171,10 @@ export async function writeComments(
       input: JSON.stringify({
         societe: company.name,
         secteur: company.sector,
-        chiffres: Object.fromEntries(rated.map((c) => [c, describe(c, company.figures)])),
+        ...(yearEnd && { exercice_clos_le: yearEnd }),
+        chiffres: Object.fromEntries(
+          rated.map((c) => [c, describe(c, company.figures, yearEnd !== null)]),
+        ),
       }),
       text: {
         format: {

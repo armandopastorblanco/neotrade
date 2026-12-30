@@ -14,6 +14,34 @@ export type Database = {
   }
   public: {
     Tables: {
+      annual_accounts: {
+        Row: {
+          currency: string
+          lei: string
+          read_again_at: string
+          read_at: string
+          url: string | null
+          years: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          currency: string
+          lei: string
+          read_again_at: string
+          read_at?: string
+          url?: string | null
+          years: NonNullable<Json>
+        }
+        Update: {
+          currency?: string
+          lei?: string
+          read_again_at?: string
+          read_at?: string
+          url?: string | null
+          years?: NonNullable<Json>
+        }
+        Relationships: []
+      }
       fundamental_reports: {
         Row: {
           comments: Json | null
@@ -21,9 +49,11 @@ export type Database = {
           figures: NonNullable<Json>
           global_score: number | null
           id: string
+          keep_until: string
           name: string
           scores: NonNullable<Json>
           sector: string | null
+          source: Json | null
           symbol: string
           user_id: string
         }
@@ -34,9 +64,11 @@ export type Database = {
           figures: NonNullable<Json>
           global_score?: number | null
           id?: string
+          keep_until?: string
           name: string
           scores: NonNullable<Json>
           sector?: string | null
+          source?: Json | null
           symbol: string
           user_id?: string
         }
@@ -46,9 +78,11 @@ export type Database = {
           figures?: NonNullable<Json>
           global_score?: number | null
           id?: string
+          keep_until?: string
           name?: string
           scores?: NonNullable<Json>
           sector?: string | null
+          source?: Json | null
           symbol?: string
           user_id?: string
         }
@@ -61,6 +95,7 @@ export type Database = {
           exchange: string
           figures: Json | null
           fundamentals_at: string | null
+          fundamentals_until: string | null
           industry: string | null
           market_cap: number | null
           symbol: string
@@ -73,6 +108,7 @@ export type Database = {
           exchange: string
           figures?: Json | null
           fundamentals_at?: string | null
+          fundamentals_until?: string | null
           industry?: string | null
           market_cap?: number | null
           symbol: string
@@ -84,6 +120,7 @@ export type Database = {
           exchange?: string
           figures?: Json | null
           fundamentals_at?: string | null
+          fundamentals_until?: string | null
           industry?: string | null
           market_cap?: number | null
           symbol?: string
@@ -522,6 +559,7 @@ export type Database = {
           id: string
           last_bar_on: string | null
           last_error: string | null
+          lei: string | null
           name: string
           symbol: string
         }
@@ -535,6 +573,7 @@ export type Database = {
           id?: string
           last_bar_on?: string | null
           last_error?: string | null
+          lei?: string | null
           name: string
           symbol: string
         }
@@ -547,6 +586,7 @@ export type Database = {
           id?: string
           last_bar_on?: string | null
           last_error?: string | null
+          lei?: string | null
           name?: string
           symbol?: string
         }

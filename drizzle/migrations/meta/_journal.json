@@ -50,6 +50,20 @@
       "when": 1798582707690,
       "tag": "0006_add_push_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798584977713,
+      "tag": "0007_add_company_filings_source",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798586590440,
+      "tag": "0008_create_annual_accounts",
+      "breakpoints": true
     }
   ]
 }

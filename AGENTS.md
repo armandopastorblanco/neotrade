@@ -43,3 +43,5 @@ use the editor.
 - Every visible text comes from `src/lib/i18n/` (`fr.ts` is the typed source, `en.ts` and `es.ts` follow it) through `useI18n()`, and number fields use `useNumberText`, because a missing translation must fail the typecheck and separators differ by language.
 - Whether sign-ups are open is set twice, in the auth settings and in `src/lib/config.ts`, because the form must not offer what the server refuses.
 - The app is dark only: tokens sit in `:root` in `src/styles.css` with no `.dark` block, because there is no light theme.
+- A company's figures come through `src/lib/company.server.ts`, which picks the source by market, and yearly accounts from any source become `AnnualYear` rows rated by `src/lib/annual-figures.ts`, because every source must follow the same formulas.
+- Annual reports are read as a stream (`src/lib/esef/facts.ts`) and their accounts shared in `annual_accounts`, written by the server only, because one report can weigh 30 MB and the site is often unreachable.

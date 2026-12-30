@@ -485,7 +485,14 @@ export const fr = {
     summary: "Synthèse",
     noComments:
       "Les commentaires n'ont pas pu être rédigés. Les notes restent calculées à partir des chiffres.",
-    dataDate: (date: string) => `Données Finnhub du ${date}, réutilisées pendant 7 jours.`,
+    dataDate: (date: string, until: string) => `Fiche du ${date}, conservée jusqu'au ${until}.`,
+    source: "Source",
+    annualReport: (year: string) => `rapport annuel ${year}`,
+    yahoo: (year: string) => `Yahoo Finance, exercice ${year}`,
+    outdated: "Exercice clos il y a plus de 15 mois : ces chiffres peuvent être dépassés.",
+    fallback:
+      "Le site des rapports annuels n'a pas répondu : chiffres de Yahoo en attendant. La fiche sera refaite dès demain.",
+    perOfYear: (year: string) => `PER, cours actuel sur résultat ${year}`,
     aiNote:
       "Commentaires rédigés par une IA à partir de ces chiffres. Ce n'est pas un conseil en investissement.",
     addToWatchlist: "Ajouter à la watchlist",
@@ -495,7 +502,8 @@ export const fr = {
       plan: "Votre formule Finnhub ne couvre pas cette place. La formule gratuite se limite aux actions américaines.",
       limit: "Trop de demandes à Finnhub. Patientez une minute, puis réessayez.",
       unavailable: "Finnhub n'a pas répondu. Réessayez dans un instant.",
-      unknown: "Finnhub n'a aucun chiffre pour ce symbole.",
+      europe: "Ni les rapports annuels ni Yahoo n'ont pu être lus. Réessayez dans un instant.",
+      unknown: "Aucun chiffre trouvé pour ce symbole.",
     } as Record<ReportFailure, string>,
     grid: {
       intro:

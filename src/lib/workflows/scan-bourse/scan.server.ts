@@ -1,8 +1,8 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { readCompany } from "@/lib/company.server";
 import { FinnhubError } from "@/lib/finnhub.server";
-import { finnhubSymbol } from "@/lib/finnhub-symbol";
+import { europeanCountry, finnhubSymbol } from "@/lib/finnhub-symbol";
 import { parisNow } from "@/lib/format";
-import { readFigures } from "@/lib/fundamentals.server";
 import { readPreferences, type Preferences } from "@/lib/preferences";
 import { nextEarnings } from "@/lib/scan/earnings.server";
 import { isScanned, passesFilters, ratingOf, type StockFacts } from "@/lib/scan/evaluate";
@@ -20,6 +20,7 @@ import { SIGNAL_HORIZON, signalThesis } from "@/lib/scan/signal-text";
 import { fetchDailyBars } from "@/lib/scan/twelve-data.server";
 import { sectorOf } from "@/lib/sectors";
 import type { Direction } from "@/lib/trading";
+import { YahooUnavailable } from "@/lib/yahoo.server";
 
 /** Twelve Data's free plan allows 8 readings a minute, and every paid plan allows more. */
 const BATCH_SIZE = 8;
@@ -29,6 +30,8 @@ const MAX_STOCKS = 790;
 /** Trading days on top of what the rules need, so that the settings can replay a month. */
 const REPLAY_DAYS = 30;
 const FIGURES_DAYS = 7;
+/** European figures come from annual reports, which are long to read and change once a year. */
+const REPORT_DAYS = 90;
 const DAY = 86_400_000;
 
 interface Stock {
@@ -39,6 +42,7 @@ interface Stock {
   currency: string;
   benchmark: string;
   asset_type: string;
+  lei: string | null;
 }
 interface Batch {
   id: string;
@@ -56,8 +60,13 @@ export interface ScanPlan {
   days: number;
   people: Person[];
   benchmarks: string[];
+  /** European companies whose figures are missing or too old. */
+  companies: Stock[];
   batches: Batch[];
 }
+
+const symbolOf = (s: Stock) => finnhubSymbol(s.symbol, s.exchange);
+const isEuropean = (s: Stock) => europeanCountry(symbolOf(s)) !== undefined;
 
 const keyOf = (s: { symbol: string; exchange: string | null }) => `${s.exchange}:${s.symbol}`;
 
@@ -69,10 +78,10 @@ function twelveDataKey(): string {
 
 export async function loadPlan(): Promise<ScanPlan> {
   const { day } = parisNow();
-  const [stocks, settings, active] = await Promise.all([
+  const [stocks, settings, active, fresh] = await Promise.all([
     supabaseAdmin
       .from("universe")
-      .select("id, symbol, name, exchange, currency, benchmark, asset_type")
+      .select("id, symbol, name, exchange, currency, benchmark, asset_type, lei")
       .order("currency", { ascending: false })
       .order("id")
       .limit(MAX_STOCKS),
@@ -83,10 +92,16 @@ export async function loadPlan(): Promise<ScanPlan> {
       .not("signal_type", "is", null)
       .is("closed_on", null)
       .limit(1000),
+    supabaseAdmin
+      .from("market_data")
+      .select("symbol, exchange")
+      .gt("fundamentals_until", new Date().toISOString())
+      .limit(1000),
   ]);
   if (stocks.error) throw stocks.error;
   if (settings.error) throw settings.error;
   if (active.error) throw active.error;
+  if (fresh.error) throw fresh.error;
 
   const known = new Set(stocks.data.map(keyOf));
   const orphans = active.data.filter((o) => !known.has(keyOf(o))).map((o) => o.id);
@@ -108,6 +123,10 @@ export async function loadPlan(): Promise<ScanPlan> {
   const wanted = stocks.data.filter(
     (s) => waiting.has(keyOf(s)) || people.some((p) => isScanned(s, p.preferences)),
   );
+  const upToDate = new Set(fresh.data.map(keyOf));
+  const companies = wanted.filter(
+    (s) => isEuropean(s) && s.asset_type === "action" && !upToDate.has(keyOf(s)),
+  );
   const batches: Batch[] = [];
   for (let i = 0; i < wanted.length; i += BATCH_SIZE) {
     const chunk = wanted.slice(i, i + BATCH_SIZE);
@@ -118,6 +137,7 @@ export async function loadPlan(): Promise<ScanPlan> {
     days: Math.max(250, ...people.map((p) => historyDays(p.preferences))) + REPLAY_DAYS,
     people,
     benchmarks: [...new Set(wanted.map((s) => s.benchmark))],
+    companies,
     batches,
   };
 }
@@ -211,32 +231,63 @@ async function closeSignals(stock: Stock, bars: Bar[]) {
   }
 }
 
-/** Industry, size and figures of a company, read again after 7 days. Funds have none. */
+/** Reads a company again and keeps its industry, size and figures for the next scans. */
+async function refreshCompany(stock: Stock) {
+  const found = await readCompany(symbolOf(stock), stock);
+  const company = found?.company;
+  const facts = {
+    industry: company?.sector ?? null,
+    market_cap: company?.marketCap ?? null,
+    figures: company?.figures ?? null,
+  };
+  const days = company?.temporary ? 1 : isEuropean(stock) ? REPORT_DAYS : FIGURES_DAYS;
+  const { error } = await supabaseAdmin.from("market_data").upsert(
+    {
+      symbol: stock.symbol,
+      exchange: stock.exchange,
+      ...facts,
+      fundamentals_at: new Date().toISOString(),
+      fundamentals_until: new Date(Date.now() + days * DAY).toISOString(),
+    },
+    { onConflict: "symbol,exchange" },
+  );
+  if (error) throw error;
+  if (found?.lei && !stock.lei) {
+    const { error: leiError } = await supabaseAdmin
+      .from("universe")
+      .update({ lei: found.lei })
+      .eq("id", stock.id);
+    if (leiError) throw leiError;
+  }
+  return facts;
+}
+
+/** Reads one European company. A source that does not answer never stops the scan. */
+export async function refreshEuropean(stock: Stock): Promise<{ read: boolean }> {
+  try {
+    const { figures } = await refreshCompany(stock);
+    return { read: figures !== null };
+  } catch (failure) {
+    if (!(failure instanceof YahooUnavailable)) throw failure;
+    return { read: false };
+  }
+}
+
+/** Industry, size and figures of a company. Funds have none. */
 export async function companyFacts(stock: Stock): Promise<StockFacts> {
   if (stock.asset_type !== "action") return readFacts(stock, null);
   const { data: saved, error } = await supabaseAdmin
     .from("market_data")
-    .select("industry, market_cap, figures, fundamentals_at")
+    .select("industry, market_cap, figures, fundamentals_until")
     .eq("symbol", stock.symbol)
     .eq("exchange", stock.exchange)
     .maybeSingle();
   if (error) throw error;
-  const age = Date.now() - Date.parse(saved?.fundamentals_at ?? "1970-01-01");
-  if (saved && age < FIGURES_DAYS * DAY) return readFacts(stock, saved);
+  // European companies have their own step, because four annual reports take long to download.
+  if (isEuropean(stock) || (saved?.fundamentals_until ?? "") > new Date().toISOString())
+    return readFacts(stock, saved);
   try {
-    const company = await readFigures(finnhubSymbol(stock.symbol, stock.exchange));
-    const fresh = {
-      industry: company?.sector ?? null,
-      market_cap: company?.marketCap ?? null,
-      figures: company?.figures ?? null,
-    };
-    const { error: saveError } = await supabaseAdmin
-      .from("market_data")
-      .update({ ...fresh, fundamentals_at: new Date().toISOString() })
-      .eq("symbol", stock.symbol)
-      .eq("exchange", stock.exchange);
-    if (saveError) throw saveError;
-    return readFacts(stock, fresh);
+    return readFacts(stock, await refreshCompany(stock));
   } catch (failure) {
     if (!(failure instanceof FinnhubError)) throw failure;
     console.error("Figures unknown", stock.symbol, failure.reason);

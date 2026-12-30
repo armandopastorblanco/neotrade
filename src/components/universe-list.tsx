@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient, useSuspenseQueries } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -28,6 +29,7 @@ import {
   type UniverseStock,
 } from "@/lib/data";
 import { formatDate } from "@/lib/format";
+import { fillLei } from "@/lib/fundamentals.functions";
 import { getMessages, useI18n } from "@/lib/i18n";
 import { BENCHMARKS, exchangeLabel, EXCHANGES } from "@/lib/scan/exchanges";
 
@@ -48,7 +50,7 @@ export function UniverseList() {
     mutationFn: (stock: UniverseStock) => removeUniverseStock(stock.id),
     onSuccess: async (_, stock) => {
       await refresh();
-      const { symbol, name, exchange, currency, benchmark, asset_type } = stock;
+      const { symbol, name, exchange, currency, benchmark, asset_type, lei } = stock;
       toast(getMessages().universe.removed(symbol), {
         action: {
           label: getMessages().common.cancel,
@@ -56,7 +58,7 @@ export function UniverseList() {
             restore.mutate(
               {
                 id: null,
-                values: { symbol, name, exchange, currency, benchmark, asset_type },
+                values: { symbol, name, exchange, currency, benchmark, asset_type, lei },
               },
               { onError: () => toast.error(getMessages().universe.restoreFailed(symbol)) },
             ),
@@ -104,6 +106,9 @@ export function UniverseList() {
                         {stock.asset_type === "etf" && `${m.assetType.etf}, `}
                         {exchangeLabel(stock.exchange)}, {stock.currency}, {stock.benchmark}
                       </p>
+                      {stock.lei && (
+                        <p className="text-xs text-muted-foreground">LEI {stock.lei}</p>
+                      )}
                       {stock.last_error ? (
                         <p className="text-sm text-loss">
                           {m.universe.problems[stock.last_error] ?? m.universe.failed}
@@ -174,12 +179,21 @@ function StockForm({ stock, onDone }: { stock: UniverseStock | null; onDone: () 
   const [errors, setErrors] = useState<{ symbol?: string; name?: string }>({});
   const currency = EXCHANGES[exchange]?.currency ?? stock?.currency ?? "EUR";
 
+  const findLei = useServerFn(fillLei);
   const save = useMutation({
     mutationFn: saveUniverseStock,
-    onSuccess: async (_, { values }) => {
-      await queryClient.invalidateQueries({ queryKey: universeQuery.queryKey });
+    onSuccess: async (id, { values }) => {
+      const refresh = () => queryClient.invalidateQueries({ queryKey: universeQuery.queryKey });
+      await refresh();
       toast.success(getMessages().universe.saved(values.symbol));
       onDone();
+      if (values.currency === "USD" || values.lei) return;
+      // The search can be slow, so the form does not wait for it.
+      try {
+        if ((await findLei({ data: { id } })).found) await refresh();
+      } catch (error) {
+        console.error(error); // The next analysis of this stock looks again.
+      }
     },
     onError: (error) => {
       const texts = getMessages().universe;
@@ -197,6 +211,9 @@ function StockForm({ stock, onDone }: { stock: UniverseStock | null; onDone: () 
       ...(!name.trim() && { name: m.universe.needName }),
     });
     if (badSymbol || !name.trim()) return;
+    // The LEI belongs to one company: another name or symbol needs a new search.
+    const isSameStock =
+      stock?.symbol === clean && stock.name === name.trim() && stock.exchange === exchange;
     save.mutate({
       id: stock?.id ?? null,
       values: {
@@ -206,6 +223,7 @@ function StockForm({ stock, onDone }: { stock: UniverseStock | null; onDone: () 
         currency,
         benchmark,
         asset_type: type,
+        lei: isSameStock ? stock.lei : null,
       },
     });
   }

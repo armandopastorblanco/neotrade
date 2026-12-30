@@ -2,6 +2,7 @@ import { queryOptions, type QueryClient } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
 import type { Json, Tables, TablesInsert } from "@/integrations/supabase/types";
+import { readExchangeRate } from "@/lib/exchange-rate";
 import { getLang, isLang, isLangPending, markLangPending, setLang, type Lang } from "@/lib/i18n";
 import { changedFields, readPreferences, type Preferences } from "@/lib/preferences";
 import type { CloseReason } from "@/lib/scan/indicators";
@@ -211,7 +212,7 @@ export const isAdminQuery = queryOptions({
 export type UniverseStock = Tables<"universe">;
 export type UniverseInput = Pick<
   UniverseStock,
-  "symbol" | "name" | "exchange" | "currency" | "benchmark" | "asset_type"
+  "symbol" | "name" | "exchange" | "currency" | "benchmark" | "asset_type" | "lei"
 >;
 
 export const universeQuery = queryOptions({
@@ -228,17 +229,19 @@ export const universeQuery = queryOptions({
   },
 });
 
+/** Saves a stock and returns its id. */
 export async function saveUniverseStock(input: { id: string | null; values: UniverseInput }) {
   // The last reading belongs to the previous symbol, so a change clears it.
-  const { error } = input.id
+  const { data, error } = input.id
     ? await supabase
         .from("universe")
         .update({ ...input.values, last_error: null, last_bar_on: null })
         .eq("id", input.id)
         .select("id")
         .single()
-    : await supabase.from("universe").insert(input.values);
+    : await supabase.from("universe").insert(input.values).select("id").single();
   if (error) throw error;
+  return data.id;
 }
 
 export async function removeUniverseStock(id: string) {
@@ -246,26 +249,12 @@ export async function removeUniverseStock(id: string) {
   if (error) throw error;
 }
 
-/** How much of `to` one unit of `from` buys, from the central banks' daily rates. Null offline. */
+/** The calculator asks for the rate when this one is null. */
 export const exchangeRateQuery = (from: string, to: string) =>
   queryOptions({
     queryKey: ["exchange-rate", from, to],
     staleTime: 60 * 60 * 1000,
-    queryFn: async (): Promise<number | null> => {
-      if (from === to) return 1;
-      try {
-        const response = await fetch(
-          `https://api.frankfurter.dev/v2/rates?base=${from}&quotes=${to}`,
-          { signal: AbortSignal.timeout(5000) },
-        );
-        const rates: unknown = await response.json();
-        const rate: unknown = Array.isArray(rates) ? rates[0]?.rate : null;
-        return typeof rate === "number" && rate > 0 ? rate : null;
-      } catch (error) {
-        console.error(error); // The calculator then asks for the rate.
-        return null;
-      }
-    },
+    queryFn: () => readExchangeRate(from, to),
   });
 
 /** Signed out, the choice waits on the device and reaches the account at the next sign-in. */

@@ -459,7 +459,14 @@ export const en: Messages = {
     summary: "Summary",
     noComments:
       "The comments could not be written. The ratings are still calculated from the figures.",
-    dataDate: (date) => `Finnhub data from ${date}, reused for 7 days.`,
+    dataDate: (date, until) => `Report of ${date}, kept until ${until}.`,
+    source: "Source",
+    annualReport: (year) => `${year} annual report`,
+    yahoo: (year) => `Yahoo Finance, ${year} financial year`,
+    outdated: "This financial year closed more than 15 months ago: the figures may be out of date.",
+    fallback:
+      "The annual reports site did not answer: Yahoo's figures for now. This report will be redone tomorrow.",
+    perOfYear: (year) => `P/E, current price over ${year} earnings`,
     aiNote:
       "Comments written in French by an AI from these figures. This is not investment advice.",
     addToWatchlist: "Add to watchlist",
@@ -469,7 +476,8 @@ export const en: Messages = {
       plan: "Your Finnhub plan does not cover this exchange. The free plan is limited to US stocks.",
       limit: "Too many requests to Finnhub. Wait a minute, then try again.",
       unavailable: "Finnhub did not answer. Try again in a moment.",
-      unknown: "Finnhub has no figures for this symbol.",
+      europe: "Neither the annual reports nor Yahoo could be read. Try again in a moment.",
+      unknown: "No figures found for this symbol.",
     },
     grid: {
       intro: "A value exactly on a threshold gets the lower rating. Short of 2 stars: 1 star.",

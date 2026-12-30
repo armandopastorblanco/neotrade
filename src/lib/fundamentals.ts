@@ -135,16 +135,36 @@ export const commentsSchema = z.object({
 });
 export type Comments = z.infer<typeof commentsSchema>;
 
+/** Where the figures of a report come from. */
+export const sourceSchema = z.object({
+  provider: z.enum(["finnhub", "esef", "yahoo"]),
+  /** Last day of the financial year, null for figures of the past 12 months. */
+  yearEnd: z.string().nullable(),
+  /** Page of the annual report. */
+  url: z.string().nullable(),
+  /** Set when the annual reports could not be read, so the report is only kept for a day. */
+  fallback: z.boolean(),
+});
+export type ReportSource = z.infer<typeof sourceSchema>;
+export const FINNHUB_SOURCE: ReportSource = {
+  provider: "finnhub",
+  yearEnd: null,
+  url: null,
+  fallback: false,
+};
+
 export interface FundamentalReport {
   symbol: string;
   name: string;
   sector: string | null;
   date: string;
+  keptUntil: string;
+  source: ReportSource;
   figures: Figures;
   scores: Scores;
   global: number | null;
   comments: Comments | null;
 }
-export type ReportFailure = "key" | "plan" | "limit" | "unavailable" | "unknown";
+export type ReportFailure = "key" | "plan" | "limit" | "unavailable" | "europe" | "unknown";
 
 export const SYMBOL_PATTERN = /^[A-Z0-9.:-]{1,20}$/;

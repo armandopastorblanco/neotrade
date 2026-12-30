@@ -56,7 +56,7 @@ export const scanBourse = createWorkflow({
 - Clôture un signal actif quand son stop ou son objectif est atteint ; si les deux le sont le même jour, le stop compte.
 - Écarte les secteurs exclus, les capitalisations trop petites et les notes fondamentales sous le minimum choisi.
 - Garde un titre dont le secteur, la capitalisation ou la note est inconnu.
-- Relit les chiffres de la société chez Finnhub tous les 7 jours.
+- Relit les chiffres d'une société américaine chez Finnhub tous les 7 jours.
 - Note sur chaque opportunité la version des Réglages utilisée.
 - Garde seulement la cassure quand une action remplit les deux règles le même jour.
 - Ne crée pas un signal identique à un signal encore actif.
@@ -64,6 +64,25 @@ export const scanBourse = createWorkflow({
 - Note sur la Watchlist pourquoi une action n'a pas pu être lue, puis passe à la suivante.
 - S'arrête si Twelve Data refuse la clé ou si la limite de crédits est atteinte.`,
           group: { id: "stock-batches", label: "Groupes de 8 actions" },
+        },
+      },
+    );
+  }
+
+  for (const company of plan.companies) {
+    await ctx.step(
+      `read-company-${company.id}`,
+      async () => (await import("./scan.server")).refreshEuropean(company),
+      {
+        timeout: 240000,
+        meta: {
+          title: "Lire une société européenne",
+          description: `Lit les chiffres d'une société européenne, pour lui donner une note.
+- Prend ses 4 derniers rapports annuels sur filings.xbrl.org, ou les chiffres de Yahoo quand elle n'y a aucun rapport.
+- Garde ces chiffres 90 jours, ou un seul jour si une source n'a pas répondu.
+- Passe après l'analyse des cours : la note sert aux signaux du lendemain et aux fiches.
+- Note un poste absent ou ambigu comme inconnu, sans jamais l'estimer.`,
+          group: { id: "companies", label: "Sociétés européennes" },
         },
       },
     );

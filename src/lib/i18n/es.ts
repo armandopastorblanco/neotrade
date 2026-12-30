@@ -473,7 +473,14 @@ export const es: Messages = {
     summary: "Síntesis",
     noComments:
       "No se han podido redactar los comentarios. Las notas siguen calculadas a partir de las cifras.",
-    dataDate: (date) => `Datos de Finnhub del ${date}, reutilizados durante 7 días.`,
+    dataDate: (date, until) => `Ficha del ${date}, conservada hasta el ${until}.`,
+    source: "Fuente",
+    annualReport: (year) => `informe anual ${year}`,
+    yahoo: (year) => `Yahoo Finance, ejercicio ${year}`,
+    outdated: "Ejercicio cerrado hace más de 15 meses: estas cifras pueden estar desfasadas.",
+    fallback:
+      "El sitio de los informes anuales no ha respondido: cifras de Yahoo mientras tanto. La ficha se rehará mañana.",
+    perOfYear: (year) => `PER, precio actual sobre el resultado de ${year}`,
     aiNote:
       "Comentarios redactados en francés por una IA a partir de estas cifras. No es un consejo de inversión.",
     addToWatchlist: "Añadir a la watchlist",
@@ -483,7 +490,9 @@ export const es: Messages = {
       plan: "Tu plan de Finnhub no cubre esta bolsa. El plan gratuito se limita a las acciones de Estados Unidos.",
       limit: "Demasiadas peticiones a Finnhub. Espera un minuto e inténtalo de nuevo.",
       unavailable: "Finnhub no ha respondido. Inténtalo de nuevo en un momento.",
-      unknown: "Finnhub no tiene cifras para este símbolo.",
+      europe:
+        "No se han podido leer ni los informes anuales ni Yahoo. Inténtalo de nuevo en un momento.",
+      unknown: "No se han encontrado cifras para este símbolo.",
     },
     grid: {
       intro:

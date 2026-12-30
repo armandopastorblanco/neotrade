@@ -26,7 +26,7 @@
 
 - [x] Table des rapports, grille de seuils et poids en base
 - [x] Lecture Finnhub, note de 1 à 5 par critère, critère non noté si donnée absente ou hors secteur
-- [x] Commentaires et synthèse rédigés par l'IA, sans toucher aux notes, réutilisés 7 jours
+- [x] Commentaires et synthèse rédigés par l'IA, sans toucher aux notes, réutilisés 90 jours
 - [x] Bouton « + » (Opportunités, Watchlist) avec recherche de titre, bouton sur chaque carte
 - [x] Fiche : note globale, lignes par critère, date des données, ajout à la watchlist
 - [x] Seuils et poids modifiables dans les Réglages
@@ -37,7 +37,7 @@
 
 - [ ] Publication : active le scan de 7h à 7h05, du mardi au samedi, les e-mails et les notifications du téléphone à l'heure choisie. La notification reste à essayer sur le téléphone du propriétaire.
 - [ ] Crypto : l'interrupteur est enregistré, mais aucun scan crypto n'existe ; attend des règles du propriétaire.
-- [ ] Couverture européenne : les formules Twelve Data et Finnhub actuelles refusent les places européennes ; attend les licences du propriétaire.
+- [ ] Couverture européenne : la formule Twelve Data actuelle refuse les cours européens, donc pas de signal en Europe ; attend la licence du propriétaire. L'analyse fondamentale, elle, passe par ESEF et Yahoo.
 
 ## Centre de contrôle des recommandations
 
@@ -49,3 +49,12 @@
 - [x] Alertes : plafond par jour, heure d'envoi, application, e-mail
 - [x] Notification du téléphone (NeoTrade installée sur l'écran d'accueil)
 - [x] Limites de positions et d'exposition par secteur dans les alertes et le calculateur
+
+## Rapports annuels européens (ESEF)
+
+- [x] LEI des actions européennes, trouvé dans l'API de filings.xbrl.org
+- [x] Lecture des 4 derniers rapports annuels et calcul des critères, « non noté » si un poste est absent ou ambigu
+- [x] Yahoo quand aucun rapport n'existe (toutes les actions allemandes)
+- [x] Fiche : source, année, lien vers le rapport, avertissement au-delà de 15 mois, conservée 90 jours
+- [x] Transmettre l'e-mail de connexion du propriétaire comme contact à filings.xbrl.org, et à lui seul
+- [ ] Première lecture des 20 sociétés : le site coupe souvent la connexion ; le scan la reprend chaque jour après publication
