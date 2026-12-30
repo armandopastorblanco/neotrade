@@ -61,9 +61,12 @@
 
 ## Portefeuille Revolut (Google Sheet, lecture seule)
 
-- [ ] Lecture du Sheet, types de mouvements, contrôles, doublons, rapport d'import
-- [ ] Calculs : positions, plus-values, espèces, valeur en EUR, point hebdomadaire
-- [ ] Écran « À associer » pour les tickers en EUR
-- [ ] Page Portefeuille : en-tête, courbe, positions, répartitions, Historique, Dividendes, Analyse IA
-- [ ] Liens : capital, limites, badge « Déjà en portefeuille »
-- [ ] Synchronisation du lundi à 7h et bouton
+- [x] Lecture du Sheet, types de mouvements, contrôles, doublons, rapport d'import
+- [x] Calculs : positions, plus-values, espèces, valeur en EUR, point hebdomadaire
+- [x] Écran « À associer » pour les tickers en EUR
+- [x] Page Portefeuille : en-tête, courbe, positions, répartitions, Historique, Dividendes, Analyse IA
+- [x] Liens : capital, limites, badge « Déjà en portefeuille »
+- [x] Synchronisation du lundi à 7h et bouton
+
+- [ ] Associer les 26 tickers européens dans l’onglet Import (dont 10 positions ouvertes) : attend les choix du propriétaire. La valeur totale, les poids, le capital automatique et l’analyse IA attendent ces 10 associations.
+- [ ] Publier la nouvelle version pour activer la synchronisation du lundi entre 7h et 7h05 (Paris).

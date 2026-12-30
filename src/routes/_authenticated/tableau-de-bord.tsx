@@ -98,7 +98,7 @@ function DashboardPage() {
     ? held.stocks.reduce((sum, s) => sum + (s.valueEur ?? 0), 0)
     : open.reduce((sum, t) => sum + t.entry_price * t.size, 0);
   const weeks = portfolio.snapshots.flatMap((s) => s.value_eur ?? []);
-  const lastWeek = portfolio.snapshots.findLast((s) => s.value_eur !== null);
+  const lastWeek = [...portfolio.snapshots].reverse().find((s) => s.value_eur !== null);
   const gain = lastWeek?.value_eur ? lastWeek.value_eur - lastWeek.net_deposits_eur : 0;
   const risk = open.reduce((sum, t) => sum + (openRisk(t) ?? 0), 0);
   const withoutStop = open.filter((t) => openRisk(t) === null).length;

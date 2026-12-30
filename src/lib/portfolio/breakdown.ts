@@ -46,10 +46,10 @@ export function breakdowns(
   );
   return {
     currency: slices(valuation, (p) => p.currency, cashEur),
-    market: slices(valuation, (p) => (p.currency === "USD" ? "us" : "europe"), {
+    market: slices<"us" | "europe" | "cash">(valuation, (p) => (p.currency === "USD" ? "us" : "europe"), {
       cash: valuation.cashEur,
     }),
-    sector: slices(valuation, (p) => sectorOf(p) ?? "unknown", { cash: valuation.cashEur }),
+    sector: slices<Sector | "unknown" | "cash">(valuation, (p) => sectorOf(p) ?? "unknown", { cash: valuation.cashEur }),
     topFive: valuation.positions.slice(0, 5).reduce((sum, p) => sum + (p.weight ?? 0), 0),
   };
 }

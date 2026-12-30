@@ -156,3 +156,35 @@ describe("calculs du portefeuille", () => {
     ]);
   });
 });
+
+describe("empreinte des mouvements", () => {
+  it("la même date en millisecondes ou microsecondes donne la même identité", () => {
+    const a = parse("2026-01-01T10:00:00.123Z,X,BUY - MARKET,10,EUR 10,EUR 100,EUR,1");
+    const b = parse("2026-01-01T10:00:00.123000Z,X,BUY - MARKET,10.000,EUR 10.0,EUR 100.00,EUR,1");
+    expect(a.movements[0]?.identity).toBe(b.movements[0]?.identity);
+  });
+  it("un ajustement positif et négatif reste deux mouvements", () => {
+    const b = book(
+      `${D("01-01")},X,DIVIDEND TAX (CORRECTION),,,EUR 5,EUR,1`,
+      `${D("01-01")},X,DIVIDEND TAX (CORRECTION),,,EUR -5,EUR,1`,
+    );
+    expect(b.dividends).toHaveLength(2);
+    expect(b.dividendsEur).toBe(0);
+  });
+});
+
+describe("répartitions du portefeuille", () => {
+  it("compte les espèces et la devise pour que chaque répartition fasse 100 %", async () => {
+    const { breakdowns } = await import("@/lib/portfolio/breakdown");
+    const b = book(
+      `${D("01-01")},,CASH TOP-UP,,,EUR 1000,EUR,1`,
+      `${D("01-02")},X,BUY - MARKET,10,EUR 50,EUR 500,EUR,1`,
+    );
+    const v = valueBook(b, () => 50, 1);
+    const parts = breakdowns(v, b.cash, 1, () => "technology");
+    expect(parts.currency).toEqual([{ key: "EUR", valueEur: 1000, share: 100 }]);
+    expect(parts.market.map((p) => p.share)).toEqual([50, 50]);
+    expect(parts.sector.map((p) => p.share)).toEqual([50, 50]);
+    expect(parts.topFive).toBe(50);
+  });
+});

@@ -23,7 +23,7 @@ const TYPING_PAUSE_MS = 350;
 
 /** Price and day of the last purchase or sale, to recognise the stock by. */
 function lastTrade(movements: PortfolioMovement[], title: Title) {
-  const trade = movements.findLast(
+  const trade = [...movements].reverse().find(
     (m) =>
       (m.kind === "achat" || m.kind === "vente") &&
       m.ticker === title.ticker &&

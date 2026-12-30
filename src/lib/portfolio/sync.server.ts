@@ -287,7 +287,7 @@ export async function revalue(userId: string): Promise<{ book: Book; valuation: 
     // The settings keep a trace of it, like any other change.
     const { error } = await supabaseAdmin
       .from("settings")
-      .update({ capital: Math.max(0, Math.round(total)), currency: "EUR" })
+      .update({ capital: Math.max(0, Math.round(total * 100) / 100), currency: "EUR" })
       .eq("user_id", userId);
     if (error) throw error;
   }

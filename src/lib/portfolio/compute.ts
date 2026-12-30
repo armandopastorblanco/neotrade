@@ -366,7 +366,7 @@ export function mondayOf(day: string): string {
 /** Last close of the days before `monday`, unless it is more than two weeks old. */
 function closeBefore(closes: Closes, monday: string): number | null {
   const oldest = new Date(Date.parse(monday) - 14 * DAY).toISOString().slice(0, 10);
-  const bar = closes.findLast(([day]) => day < monday);
+  const bar = [...closes].reverse().find(([day]) => day < monday);
   return bar && bar[0] >= oldest ? bar[1] : null;
 }
 
