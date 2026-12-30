@@ -173,6 +173,11 @@ export const en: Messages = {
     failed: "It could not be added. Try again.",
   },
   journal: {
+    sortBy: "Sort by",
+    sortOptions: { gain: "Realized gain", market: "Market", date: "Sale date", sector: "Sector" },
+    ascending: "Ascending order",
+    descending: "Descending order",
+    unknownMarket: "Unknown market",
     realizedTotal: "Total realized gain",
     realizedNote: "Net sum of sale results, excluding dividends.",
     latentTotal: "Unrealized gain",

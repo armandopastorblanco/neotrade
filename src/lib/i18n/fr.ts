@@ -190,14 +190,23 @@ export const fr = {
     failed: "L'ajout a échoué. Réessayez.",
   },
   journal: {
+    sortBy: "Trier par",
+    sortOptions: {
+      gain: "Gain réalisé",
+      market: "Marché",
+      date: "Date de vente",
+      sector: "Secteur",
+    },
+    ascending: "Ordre croissant",
+    descending: "Ordre décroissant",
+    unknownMarket: "Marché inconnu",
     realizedTotal: "Gain total réalisé",
     realizedNote: "Somme nette des résultats des ventes, hors dividendes.",
     latentTotal: "Gain latent",
     latentNote: "Positions du portefeuille aux derniers cours disponibles.",
     latentMissing: "Indisponible : un cours de position ouverte manque.",
     profitFactor: "Ratio gains / pertes réalisés",
-    profitFactorNote:
-      "Total des gains réalisés ÷ total des pertes réalisées en valeur absolue.",
+    profitFactorNote: "Total des gains réalisés ÷ total des pertes réalisées en valeur absolue.",
     noRealizedLoss: "Aucune vente perdante : ratio infini.",
     sheetHelp:
       "Vos ventes et positions ouvertes du Google Sheet apparaissent ici en lecture seule. Les résultats des ventes utilisent le prix de revient moyen pondéré, frais inclus. Les statistiques sont en EUR ; les ventes en USD sont converties au taux de leur date.",

@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient, useSuspenseQueries } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDownWideNarrow, ArrowUpWideNarrow, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { z } from "zod";
 
 import { DirectionTag } from "@/components/direction-tag";
 import { PageHeader } from "@/components/page-header";
@@ -19,6 +20,13 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   deleteTrade,
   holdingsQuery,
@@ -46,8 +54,13 @@ import {
   type ImportedTrade,
 } from "@/lib/portfolio/journal";
 import { computeBook, titleKey, valueBook } from "@/lib/portfolio/compute";
+import { JOURNAL_SORTS, sortJournal } from "@/lib/portfolio/journal-sort";
 
 export const Route = createFileRoute("/_authenticated/journal")({
+  validateSearch: z.object({
+    sort: z.string().optional(),
+    order: z.string().optional(),
+  }),
   head: () => pageMeta("journal"),
   loader: ({ context: { queryClient } }) =>
     Promise.all([
@@ -65,7 +78,11 @@ export const Route = createFileRoute("/_authenticated/journal")({
 const PAGE = 30;
 
 function JournalPage() {
-  const { m } = useI18n();
+  const { m, lang } = useI18n();
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const sort = JOURNAL_SORTS.find((value) => value === search.sort) ?? "date";
+  const ascending = search.order === "asc";
   const [{ data: trades }, { data: settings }, { data: held }, { data: portfolio }] =
     useSuspenseQueries({
       queries: [tradesQuery, settingsQuery, holdingsQuery, portfolioQuery],
@@ -75,14 +92,47 @@ function JournalPage() {
   const [deleting, setDeleting] = useState<Trade | null>(null);
   const [visible, setVisible] = useState(PAGE);
   const imported = uniqueImported(importedJournal(portfolio.movements, portfolio.mappings), trades);
-  const entries = [
-    ...trades.map((trade) => ({ kind: "manual" as const, trade })),
-    ...imported.map((trade) => ({ kind: "sheet" as const, trade })),
-  ].sort(
-    (a, b) =>
-      (b.trade.closed_on ?? b.trade.opened_on).localeCompare(
-        a.trade.closed_on ?? a.trade.opened_on,
-      ) || b.trade.created_at.localeCompare(a.trade.created_at),
+  const byKey = new Map(portfolio.mappings.map((row) => [titleKey(row), row]));
+  const bySymbol = new Map(
+    portfolio.mappings.filter((row) => row.symbol).map((row) => [row.symbol, row]),
+  );
+  const entries = sortJournal(
+    [
+      ...trades.map((trade) => ({ kind: "manual" as const, trade })),
+      ...imported.map((trade) => ({ kind: "sheet" as const, trade })),
+    ].map((entry) => {
+      const mapping =
+        entry.kind === "sheet"
+          ? byKey.get(titleKey(entry.trade))
+          : bySymbol.get(entry.trade.symbol);
+      const currency = entry.kind === "sheet" ? entry.trade.currency : settings.currency;
+      const pnl = tradePnl(entry.trade);
+      const gain =
+        entry.kind === "sheet"
+          ? entry.trade.resultEur
+          : pnl === null
+            ? null
+            : pnl / (currency === "USD" ? (portfolio.sync?.usd_rate ?? 1) : 1);
+      return {
+        ...entry,
+        id: entry.trade.id,
+        gain,
+        date:
+          entry.trade.closed_on === null
+            ? null
+            : `${entry.trade.closed_on}T${entry.trade.created_at.split("T")[1] ?? "00:00:00"}`,
+        market:
+          currency === "USD"
+            ? m.portfolio.breakdown.us
+            : currency === "EUR"
+              ? m.portfolio.breakdown.europe
+              : null,
+        sector: mapping?.sector ? m.sectors[mapping.sector] : null,
+      };
+    }),
+    sort,
+    ascending,
+    lang,
   );
   const hasImport = portfolio.movements.length > 0;
   const stats = hasImport
@@ -95,7 +145,6 @@ function JournalPage() {
     : computeStats(trades, capitalOf(trades, settings.capital, held.totalEur !== null).start);
   const money = (value: number, signed = false) =>
     formatMoney(value, hasImport ? "EUR" : settings.currency, signed);
-  const byKey = new Map(portfolio.mappings.map((row) => [titleKey(row), row]));
   const latent = hasImport
     ? latentGain(
         valueBook(
@@ -169,7 +218,9 @@ function JournalPage() {
                   : "∞"
             }
             note={
-              stats.profitFactor === Infinity ? m.journal.noRealizedLoss : m.journal.profitFactorNote
+              stats.profitFactor === Infinity
+                ? m.journal.noRealizedLoss
+                : m.journal.profitFactorNote
             }
           />
         </dl>
@@ -212,9 +263,57 @@ function JournalPage() {
 
       {entries.length > 0 ? (
         <>
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <span id="journal-sort-label" className="text-sm font-medium">
+              {m.journal.sortBy}
+            </span>
+            <Select
+              value={sort}
+              onValueChange={(value) => {
+                setVisible(PAGE);
+                void navigate({
+                  search: (prev) => ({
+                    ...prev,
+                    sort: value,
+                    order: value === "market" || value === "sector" ? "asc" : "desc",
+                  }),
+                });
+              }}
+            >
+              <SelectTrigger aria-labelledby="journal-sort-label" className="w-48">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {JOURNAL_SORTS.map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {m.journal.sortOptions[value]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setVisible(PAGE);
+                void navigate({
+                  search: (prev) => ({ ...prev, order: ascending ? "desc" : "asc" }),
+                });
+              }}
+            >
+              {ascending ? <ArrowUpWideNarrow /> : <ArrowDownWideNarrow />}
+              {ascending ? m.journal.ascending : m.journal.descending}
+            </Button>
+          </div>
           <ul aria-label={m.journal.list} className="grid gap-3 lg:grid-cols-2">
             {entries.slice(0, visible).map((entry) => (
               <li key={entry.trade.id}>
+                {(sort === "market" || sort === "sector") && (
+                  <p className="mb-1 text-xs font-medium text-muted-foreground">
+                    {sort === "market"
+                      ? (entry.market ?? m.journal.unknownMarket)
+                      : (entry.sector ?? m.portfolio.breakdown.unknown)}
+                  </p>
+                )}
                 {entry.kind === "sheet" ? (
                   <ImportedCard trade={entry.trade} />
                 ) : (

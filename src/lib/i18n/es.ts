@@ -185,6 +185,16 @@ export const es: Messages = {
     failed: "No se ha podido añadir. Inténtalo de nuevo.",
   },
   journal: {
+    sortBy: "Ordenar por",
+    sortOptions: {
+      gain: "Ganancia realizada",
+      market: "Mercado",
+      date: "Fecha de venta",
+      sector: "Sector",
+    },
+    ascending: "Orden ascendente",
+    descending: "Orden descendente",
+    unknownMarket: "Mercado desconocido",
     realizedTotal: "Ganancia total realizada",
     realizedNote: "Suma neta de resultados de ventas, sin dividendos.",
     latentTotal: "Ganancia latente",
