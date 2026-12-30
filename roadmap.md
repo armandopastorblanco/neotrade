@@ -75,3 +75,11 @@
 - [x] Associer les 10 positions européennes ouvertes ; un titre dont le cours ne correspond pas aux échanges est refusé (cas Renault)
 - [ ] Associer les tickers européens déjà clôturés, dans l’onglet Import : utile seulement pour la courbe passée ; attend les choix du propriétaire.
 - [ ] Publier la nouvelle version pour activer la synchronisation du lundi entre 7h et 7h05 (Paris).
+
+## Historique des analyses et carte de recommandation
+
+- [x] Analyses conservées, onglet Historique, « Actualiser »
+- [x] Watchlist : note, date, flèche, « Analyser », tri et filtre
+- [x] Carte sous l'analyse : signal, aucun signal, cours indisponibles, copie du jour
+- [x] Titres hors univers, « Ajouter au scan quotidien », « M'alerter si un signal apparaît »
+- [ ] Publier : les alertes demandées et les titres hors univers sont suivis par le scan du matin après publication

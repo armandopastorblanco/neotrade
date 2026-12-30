@@ -7,11 +7,14 @@ import { getLang, isLang, isLangPending, markLangPending, setLang, type Lang } f
 import { changedFields, readPreferences, type Preferences } from "@/lib/preferences";
 import { isSameCompany } from "@/lib/company-name";
 import { finnhubSymbol } from "@/lib/finnhub-symbol";
+import { readReport, type SavedReport } from "@/lib/fundamentals-history";
 import { titleKey, type Movement } from "@/lib/portfolio/compute";
+import { isHeld } from "@/lib/portfolio/held";
 import { analysisSchema, syncReportSchema } from "@/lib/portfolio/report";
 import { ratingOf } from "@/lib/scan/evaluate";
 import type { CloseReason } from "@/lib/scan/indicators";
 import { readFacts } from "@/lib/scan/market-data";
+import type { Listing } from "@/lib/scan/recommendation";
 import { sectorOf, type Sector } from "@/lib/sectors";
 import {
   journalHoldings,
@@ -22,6 +25,7 @@ import {
   type OpportunityStatus,
   type SignalType,
 } from "@/lib/trading";
+import type { LatestReport } from "@/lib/watchlist-view";
 
 // The database checks these columns, so the narrower types hold for every row read here.
 export type Opportunity = Omit<
@@ -159,6 +163,74 @@ export const sectorsQuery = queryOptions({
     );
   },
 });
+
+/** Latest analysis of each stock, whatever its age. */
+export const latestReportsQuery = queryOptions({
+  queryKey: ["fundamental-reports", "latest"],
+  queryFn: async (): Promise<LatestReport[]> => {
+    const { data, error } = await supabase
+      .from("latest_fundamental_reports")
+      .select("symbol, name, global_score, previous_score, created_at")
+      .order("created_at", { ascending: false })
+      .order("symbol")
+      .limit(1000);
+    if (error) throw error;
+    // The columns of a view are typed as optional, but none of these three can be empty.
+    return data.map((row) => ({
+      symbol: row.symbol ?? "",
+      name: row.name ?? "",
+      score: row.global_score,
+      previousScore: row.previous_score,
+      date: row.created_at ?? "",
+    }));
+  },
+});
+
+const HISTORY_PAGE = 200;
+
+/** Past analyses of one stock, latest first. */
+export const reportHistoryQuery = (symbol: string) =>
+  queryOptions({
+    queryKey: ["fundamental-reports", "history", symbol],
+    queryFn: async (): Promise<SavedReport[]> => {
+      const { data, error } = await supabase
+        .from("fundamental_reports")
+        .select("*")
+        .eq("symbol", symbol)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(HISTORY_PAGE);
+      if (error) throw error;
+      return data.flatMap((row) => readReport(row) ?? []);
+    },
+  });
+
+/** Stocks whose next signal the person asked to hear about. */
+export const signalAlertsQuery = queryOptions({
+  queryKey: ["signal-alerts"],
+  queryFn: async () => {
+    const { data, error } = await supabase
+      .from("signal_alerts")
+      .select("symbol, exchange")
+      .order("created_at")
+      .limit(1000);
+    if (error) throw error;
+    return data;
+  },
+});
+
+export async function setSignalAlert({ listing, on }: { listing: Listing; on: boolean }) {
+  const { symbol, exchange, name } = listing;
+  const { error } = on
+    ? await supabase
+        .from("signal_alerts")
+        .upsert(
+          { symbol, exchange, name },
+          { onConflict: "user_id,symbol,exchange", ignoreDuplicates: true },
+        )
+    : await supabase.from("signal_alerts").delete().eq("symbol", symbol).eq("exchange", exchange);
+  if (error) throw error;
+}
 
 export async function setOpportunityStatus(input: { id: string; status: OpportunityStatus }) {
   const { error } = await supabase
@@ -379,17 +451,6 @@ export function limitHoldings(
   }));
 }
 
-/** Whether a stock is one of those held, on any market. */
-export const isHeld = (
-  stock: { symbol: string; name: string; exchange: string | null },
-  held: Pick<HeldStock, "symbol" | "name">[],
-) =>
-  held.some(
-    (h) =>
-      h.symbol === finnhubSymbol(stock.symbol, stock.exchange) ||
-      (h.name !== null && isSameCompany(h.name, stock.name)),
-  );
-
 /** Star rating of each held stock that has one, by title: latest report first, then the scan. */
 export const holdingRatingsQuery = queryOptions({
   queryKey: ["holding-ratings"],
@@ -397,7 +458,7 @@ export const holdingRatingsQuery = queryOptions({
     const [positions, reports, universe, facts, settings] = await Promise.all([
       supabase.from("portfolio_positions").select("ticker, currency, symbol, name").limit(1000),
       supabase
-        .from("fundamental_reports")
+        .from("latest_fundamental_reports")
         .select("symbol, name, global_score")
         .not("global_score", "is", null)
         .order("created_at", { ascending: false })
@@ -416,9 +477,11 @@ export const holdingRatingsQuery = queryOptions({
     for (const p of positions.data ?? []) {
       if (!p.symbol) continue;
       const report = reports.data?.find(
-        (r) => r.symbol === p.symbol || (p.name !== null && isSameCompany(r.name, p.name)),
+        (r) =>
+          r.symbol === p.symbol ||
+          (r.name !== null && p.name !== null && isSameCompany(r.name, p.name)),
       );
-      if (report && report.global_score !== null) {
+      if (report?.symbol && report.global_score !== null) {
         ratings[titleKey(p)] = { stars: report.global_score, symbol: report.symbol };
         continue;
       }

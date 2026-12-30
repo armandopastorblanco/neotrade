@@ -206,7 +206,13 @@ export function computeStats(trades: TradeLike[], startingCapital: number): Trad
 
 /** Data only: the page that shows an alert writes its text in the current language. */
 export type Alert = { id: string; date: string } & (
-  | { kind: "opportunite"; symbol: string; opportunityId: string; watched: boolean }
+  | {
+      kind: "opportunite";
+      symbol: string;
+      opportunityId: string;
+      watched: boolean;
+      awaited: boolean;
+    }
   | { kind: "stop"; symbol: string }
   | { kind: "risque"; symbol: string; share: number; limit: number }
   | { kind: "serie"; count: number }
@@ -270,7 +276,10 @@ export interface AlertInput {
     status: OpportunityStatus;
     /** Set when the scan found it with the person's own settings. */
     signal_type: SignalType | null;
+    exchange: string | null;
   }[];
+  /** Stocks whose next signal the person asked to hear about. */
+  awaited: { symbol: string; exchange: string }[];
   watchlist: { symbol: string; asset_type: AssetType }[];
   trades: TradeLike[];
   capital: number;
@@ -284,7 +293,7 @@ export interface AlertInput {
 export const LOSING_STREAK = 3;
 
 export function computeAlerts(input: AlertInput): Alert[] {
-  const { opportunities, watchlist, trades, capital, riskPercent } = input;
+  const { opportunities, awaited, watchlist, trades, capital, riskPercent } = input;
   const alerts: Alert[] = [];
 
   const watched = new Set(watchlist.map((w) => `${w.asset_type}:${w.symbol}`));
@@ -297,6 +306,9 @@ export function computeAlerts(input: AlertInput): Alert[] {
       symbol: o.symbol,
       opportunityId: o.id,
       watched: isWatched,
+      awaited:
+        o.signal_type !== null &&
+        awaited.some((a) => a.symbol === o.symbol && a.exchange === o.exchange),
       date: o.published_on,
     });
   }
@@ -353,8 +365,8 @@ export function computeAlerts(input: AlertInput): Alert[] {
   return alerts.sort((a, b) => b.date.localeCompare(a.date));
 }
 
-/** Problems on open positions first, then watched assets, then other signals. */
-const priority = (a: Alert) => (a.kind !== "opportunite" ? 0 : a.watched ? 1 : 2);
+/** Awaited signals first, then problems on open positions, watched assets and other signals. */
+const priority = (a: Alert) => (a.kind !== "opportunite" ? 1 : a.awaited ? 0 : a.watched ? 2 : 3);
 
 /** At most `max` alerts for each day, and none for today before the chosen hour. */
 export function limitAlerts(

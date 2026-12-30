@@ -6,7 +6,7 @@ import { parisNow } from "@/lib/format";
 import { readPreferences, type Preferences } from "@/lib/preferences";
 import { nextEarnings } from "@/lib/scan/earnings.server";
 import { isScanned, passesFilters, ratingOf, type StockFacts } from "@/lib/scan/evaluate";
-import { BENCHMARKS } from "@/lib/scan/exchanges";
+import { BENCHMARKS, EXCHANGES } from "@/lib/scan/exchanges";
 import { signalOutcome, type Bar } from "@/lib/scan/indicators";
 import { packBars, readFacts, unpackBars } from "@/lib/scan/market-data";
 import {
@@ -15,6 +15,7 @@ import {
   hasHistory,
   historyDays,
   marketAllows,
+  type Signal,
 } from "@/lib/scan/rules";
 import { SIGNAL_HORIZON, signalThesis } from "@/lib/scan/signal-text";
 import { fetchDailyBars } from "@/lib/scan/daily-bars.server";
@@ -34,7 +35,7 @@ const FIGURES_DAYS = 7;
 const REPORT_DAYS = 90;
 const DAY = 86_400_000;
 
-interface Stock {
+export interface Stock {
   id: string;
   symbol: string;
   name: string;
@@ -43,13 +44,15 @@ interface Stock {
   benchmark: string;
   asset_type: string;
   lei: string | null;
+  /** Outside the shared list: only these people get its signals. */
+  only?: string[];
 }
 interface Batch {
   id: string;
   stocks: Stock[];
 }
 /** The settings of one person, with the version every signal of this scan refers to. */
-interface Person {
+export interface Person {
   userId: string;
   version: number;
   preferences: Preferences;
@@ -70,25 +73,50 @@ const isEuropean = (s: Stock) => europeanCountry(symbolOf(s)) !== undefined;
 
 const keyOf = (s: { symbol: string; exchange: string | null }) => `${s.exchange}:${s.symbol}`;
 
-function twelveDataKey(): string {
+export function twelveDataKey(): string {
   const key = process.env["TWELVE_DATA_API_KEY"];
   if (!key) throw new Error("The Twelve Data API key is missing from the project's secrets.");
   return key;
 }
 
-export async function loadPlan(): Promise<ScanPlan> {
+/** Everyone's settings, and enough days of prices for all of them. */
+export async function loadPeople(): Promise<{ people: Person[]; days: number }> {
+  const { data, error } = await supabaseAdmin
+    .from("settings")
+    .select("*")
+    .order("user_id")
+    .limit(1000);
+  if (error) throw error;
+  const people = data.map((row) => ({
+    userId: row.user_id,
+    version: row.version,
+    preferences: readPreferences(row),
+  }));
+  const days = Math.max(250, ...people.map((p) => historyDays(p.preferences))) + REPLAY_DAYS;
+  return { people, days };
+}
+
+/** Whether a person's signals can come from this stock. */
+const isFor = (stock: Stock, p: Person) =>
+  (!stock.only || stock.only.includes(p.userId)) && isScanned(stock, p.preferences);
+
+/**
+ * With `onDemand`, the scan also reads the stocks outside the shared list that someone waits for,
+ * or that still have a signal found while analysing them.
+ */
+export async function loadPlan({ onDemand = false } = {}): Promise<ScanPlan> {
   const { day } = parisNow();
-  const [stocks, settings, active, fresh] = await Promise.all([
+  const [stocks, { people, days }, active, fresh, alerts] = await Promise.all([
     supabaseAdmin
       .from("universe")
       .select("id, symbol, name, exchange, currency, benchmark, asset_type, lei")
       .order("currency", { ascending: false })
       .order("id")
       .limit(MAX_STOCKS),
-    supabaseAdmin.from("settings").select("*").order("user_id").limit(1000),
+    loadPeople(),
     supabaseAdmin
       .from("opportunities")
-      .select("id, symbol, exchange")
+      .select("id, symbol, exchange, name, asset_type, on_demand")
       .not("signal_type", "is", null)
       .is("closed_on", null)
       .limit(1000),
@@ -97,14 +125,19 @@ export async function loadPlan(): Promise<ScanPlan> {
       .select("symbol, exchange")
       .gt("fundamentals_until", new Date().toISOString())
       .limit(1000),
+    supabaseAdmin
+      .from("signal_alerts")
+      .select("id, user_id, symbol, exchange, name")
+      .order("created_at")
+      .limit(1000),
   ]);
   if (stocks.error) throw stocks.error;
-  if (settings.error) throw settings.error;
+  if (alerts.error) throw alerts.error;
   if (active.error) throw active.error;
   if (fresh.error) throw fresh.error;
 
   const known = new Set(stocks.data.map(keyOf));
-  const orphans = active.data.filter((o) => !known.has(keyOf(o))).map((o) => o.id);
+  const orphans = active.data.filter((o) => !known.has(keyOf(o)) && !o.on_demand).map((o) => o.id);
   if (orphans.length > 0) {
     const { error } = await supabaseAdmin
       .from("opportunities")
@@ -113,16 +146,39 @@ export async function loadPlan(): Promise<ScanPlan> {
     if (error) throw error;
   }
 
-  const people = settings.data.map((row) => ({
-    userId: row.user_id,
-    version: row.version,
-    preferences: readPreferences(row),
-  }));
+  const extras = new Map<string, Stock>();
+  const addExtra = (
+    row: { id: string; symbol: string; exchange: string | null; name: string },
+    asset_type: string,
+  ) => {
+    const key = keyOf(row);
+    const market = row.exchange && EXCHANGES[row.exchange];
+    if (!row.exchange || !market || known.has(key)) return null;
+    const { id, symbol, exchange, name } = row;
+    const { currency, benchmark } = market;
+    const extra = extras.get(key) ?? {
+      id,
+      symbol,
+      exchange,
+      name,
+      asset_type,
+      currency,
+      benchmark,
+      lei: null,
+      only: [],
+    };
+    extras.set(key, extra);
+    return extra;
+  };
+  if (onDemand) {
+    for (const o of active.data) if (o.on_demand) addExtra(o, o.asset_type);
+    for (const a of alerts.data) addExtra(a, "action")?.only?.push(a.user_id);
+  }
   // A market nobody scans is only read where a signal still waits for its stop or its target.
   const waiting = new Set(active.data.map(keyOf));
-  const wanted = stocks.data.filter(
-    (s) => waiting.has(keyOf(s)) || people.some((p) => isScanned(s, p.preferences)),
-  );
+  const wanted = [...stocks.data, ...extras.values()]
+    .filter((s) => waiting.has(keyOf(s)) || people.some((p) => isFor(s, p)))
+    .slice(0, MAX_STOCKS);
   const upToDate = new Set(fresh.data.map(keyOf));
   const companies = wanted.filter(
     (s) => isEuropean(s) && s.asset_type === "action" && !upToDate.has(keyOf(s)),
@@ -134,7 +190,7 @@ export async function loadPlan(): Promise<ScanPlan> {
   }
   return {
     day,
-    days: Math.max(250, ...people.map((p) => historyDays(p.preferences))) + REPLAY_DAYS,
+    days,
     people,
     benchmarks: [...new Set(wanted.map((s) => s.benchmark))],
     companies,
@@ -142,7 +198,7 @@ export async function loadPlan(): Promise<ScanPlan> {
   };
 }
 
-async function saveBars(stock: { symbol: string; exchange: string }, bars: Bar[]) {
+export async function saveBars(stock: { symbol: string; exchange: string }, bars: Bar[]) {
   const { error } = await supabaseAdmin.from("market_data").upsert(
     {
       symbol: stock.symbol,
@@ -211,7 +267,7 @@ export async function scanBatch(
 }
 
 /** Closes every signal of this stock whose stop or target was reached, whoever it belongs to. */
-async function closeSignals(stock: Stock, bars: Bar[]) {
+export async function closeSignals(stock: Stock, bars: Bar[]) {
   const { data: active, error } = await supabaseAdmin
     .from("opportunities")
     .select("id, direction, entry_price, stop_price, target_price, published_on")
@@ -309,7 +365,7 @@ async function scanStock(
   await closeSignals(stock, bars);
   const facts = await companyFacts(stock);
 
-  const interested = people.filter((p) => isScanned(stock, p.preferences));
+  const interested = people.filter((p) => isFor(stock, p));
   if (interested.length === 0) return { error: null, signals: 0, lastBar };
   const ready = interested.filter((p) => hasHistory(bars, p.preferences));
   if (ready.length === 0) return { error: "history", signals: 0, lastBar };
@@ -322,42 +378,87 @@ async function scanStock(
 
   let signals = 0;
   let earningsOn: string | null | undefined;
-  for (const { userId, version, preferences } of ready) {
+  for (const person of ready) {
+    const { preferences } = person;
     if (!passesFilters(facts, preferences) || !marketAllows(index, preferences)) continue;
     const signal = detectSignal(bars, preferences);
     if (!signal) continue;
     if (earningsOn === undefined) earningsOn = await nextEarnings(stock, day);
-    const thesis = signalThesis(signal, preferences);
-    const { error } = await supabaseAdmin.from("opportunities").insert({
-      user_id: userId,
-      settings_version: version,
-      symbol: stock.symbol,
-      name: stock.name,
-      exchange: stock.exchange,
-      currency: stock.currency,
-      asset_type: stock.asset_type,
-      direction: "achat",
-      signal_type: signal.type,
-      entry_price: signal.entry_price,
-      stop_price: Number(signal.stop_price.toFixed(4)),
-      target_price: Number(signal.target_price.toFixed(4)),
-      published_on: day,
-      sector: sectorOf(facts.industry),
-      fundamental_score: ratingOf(facts, preferences),
-      next_earnings_on: earningsOn,
-      earnings_soon: earningsAreSoon(earningsOn, day, preferences),
-      thesis: thesis.fr,
-      thesis_en: thesis.en,
-      thesis_es: thesis.es,
-      horizon: SIGNAL_HORIZON.fr,
-      horizon_en: SIGNAL_HORIZON.en,
-      horizon_es: SIGNAL_HORIZON.es,
-    });
-    // 23505: the same signal is already active, which the database refuses to duplicate.
-    if (error && error.code !== "23505") throw error;
-    if (!error) signals += 1;
+    if (await publishSignal({ stock, person, signal, facts, earningsOn, day })) signals += 1;
   }
   return { error: null, signals, lastBar };
+}
+
+/** Creates the opportunity of one person. False when the same signal is already active. */
+export async function publishSignal({
+  stock,
+  person: { userId, version, preferences },
+  signal,
+  facts,
+  earningsOn,
+  day,
+}: {
+  stock: Stock;
+  person: Person;
+  signal: Signal;
+  facts: StockFacts;
+  earningsOn: string | null;
+  day: string;
+}): Promise<boolean> {
+  const thesis = signalThesis(signal, preferences);
+  const { error } = await supabaseAdmin.from("opportunities").insert({
+    user_id: userId,
+    settings_version: version,
+    symbol: stock.symbol,
+    name: stock.name,
+    exchange: stock.exchange,
+    currency: stock.currency,
+    asset_type: stock.asset_type,
+    on_demand: stock.only !== undefined,
+    direction: "achat",
+    signal_type: signal.type,
+    entry_price: signal.entry_price,
+    stop_price: Number(signal.stop_price.toFixed(4)),
+    target_price: Number(signal.target_price.toFixed(4)),
+    published_on: day,
+    sector: sectorOf(facts.industry),
+    fundamental_score: ratingOf(facts, preferences),
+    next_earnings_on: earningsOn,
+    earnings_soon: earningsAreSoon(earningsOn, day, preferences),
+    thesis: thesis.fr,
+    thesis_en: thesis.en,
+    thesis_es: thesis.es,
+    horizon: SIGNAL_HORIZON.fr,
+    horizon_en: SIGNAL_HORIZON.en,
+    horizon_es: SIGNAL_HORIZON.es,
+  });
+  // 23505: the same signal is already active, which the database refuses to duplicate.
+  if (error && error.code !== "23505") throw error;
+  return !error;
+}
+
+/** Prices of an index: today's when already read, else a new reading, else the last ones kept. */
+export async function readIndex(benchmark: string, days: number): Promise<Bar[] | null> {
+  const fund = BENCHMARKS[benchmark];
+  if (!fund) return null;
+  const { data: saved, error } = await supabaseAdmin
+    .from("market_data")
+    .select("bars, updated_at")
+    .eq("symbol", fund.symbol)
+    .eq("exchange", fund.exchange)
+    .maybeSingle();
+  if (error) throw error;
+  const kept = saved && unpackBars(saved.bars);
+  if (kept && saved.updated_at.slice(0, 10) === parisNow().day) return kept;
+  try {
+    const answer = await fetchDailyBars(fund, twelveDataKey(), days);
+    if ("error" in answer) return kept;
+    await saveBars(fund, answer.bars);
+    return answer.bars;
+  } catch (failure) {
+    console.error("Benchmark read failed", benchmark, failure);
+    return kept;
+  }
 }
 
 /** Manual sync for a single stock in the universe, runnable at any time. */
@@ -365,54 +466,17 @@ export async function scanSingleStock(
   id: string,
 ): Promise<{ error: string | null; signals: number; lastBar: string | null }> {
   const { day } = parisNow();
-  const [stockRes, settingsRes] = await Promise.all([
+  const [{ data: stock, error }, { people, days }] = await Promise.all([
     supabaseAdmin
       .from("universe")
       .select("id, symbol, name, exchange, currency, benchmark, asset_type, lei")
       .eq("id", id)
       .maybeSingle(),
-    supabaseAdmin.from("settings").select("*").order("user_id").limit(1000),
+    loadPeople(),
   ]);
-  if (stockRes.error) throw stockRes.error;
-  if (settingsRes.error) throw settingsRes.error;
-  const stock = stockRes.data;
+  if (error) throw error;
   if (!stock) return { error: "symbol", signals: 0, lastBar: null };
-
-  const people = settingsRes.data.map((row) => ({
-    userId: row.user_id,
-    version: row.version,
-    preferences: readPreferences(row),
-  }));
-  const days = Math.max(250, ...people.map((p) => historyDays(p.preferences))) + REPLAY_DAYS;
-
-  let index: Bar[] | null = null;
-  const fund = BENCHMARKS[stock.benchmark];
-  if (fund) {
-    const { data: saved, error: savedError } = await supabaseAdmin
-      .from("market_data")
-      .select("bars, updated_at")
-      .eq("symbol", fund.symbol)
-      .eq("exchange", fund.exchange)
-      .maybeSingle();
-    if (savedError) throw savedError;
-    const freshToday = saved?.updated_at?.slice(0, 10) === day;
-    if (saved && freshToday) {
-      index = unpackBars(saved.bars);
-    } else {
-      try {
-        const answer = await fetchDailyBars(fund, twelveDataKey(), days);
-        if (!("error" in answer)) {
-          await saveBars(fund, answer.bars);
-          index = answer.bars;
-        } else if (saved) {
-          index = unpackBars(saved.bars);
-        }
-      } catch (failure) {
-        console.error("Benchmark read failed during manual sync", stock.benchmark, failure);
-        if (saved) index = unpackBars(saved.bars);
-      }
-    }
-  }
+  const index = await readIndex(stock.benchmark, days);
 
   let result: { error: string | null; signals: number; lastBar?: string | undefined };
   try {

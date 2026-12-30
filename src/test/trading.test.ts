@@ -145,6 +145,7 @@ describe("statistiques du journal", () => {
 describe("alertes", () => {
   const base = {
     opportunities: [],
+    awaited: [],
     watchlist: [],
     capital: 10000,
     riskPercent: 1,

@@ -27,9 +27,7 @@ const chartSchema = z.object({
           }),
           timestamp: z.array(z.number()).nullish(),
           indicators: z.object({
-            quote: z.array(
-              z.object({ high: series, low: series, close: series, volume: series }),
-            ),
+            quote: z.array(z.object({ high: series, low: series, close: series, volume: series })),
           }),
         }),
       )

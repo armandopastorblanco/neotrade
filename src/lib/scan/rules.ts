@@ -58,23 +58,50 @@ export function historyDays(r: RuleSettings): number {
   );
 }
 
-/** Rule 1: no new signal on a market whose index closed below its long average. */
-export function marketIsUp(index: Bar[], r: RuleSettings): boolean | null {
+/** Rule 1: what an index says, or null when it has not enough days. */
+export function marketReading(index: Bar[], r: RuleSettings) {
   const average = movingAverage(index, r.long_average_days);
   const last = index.at(-1);
-  return average === null || !last ? null : last.close >= average;
+  if (average === null || !last) return null;
+  return { close: last.close, average, up: last.close >= average };
 }
+
+/** Rule 1: no new signal on a market whose index closed below its long average. */
+export const marketIsUp = (index: Bar[], r: RuleSettings): boolean | null =>
+  marketReading(index, r)?.up ?? null;
 
 /** Rule 1 with its switch: without the filter, the index never holds a signal back. */
 export const marketAllows = (index: Bar[] | null, r: RuleSettings): boolean =>
   !r.index_filter || (index !== null && marketIsUp(index, r) === true);
 
-/** Whether there are enough days to apply every rule. */
-export const hasHistory = (bars: Bar[], r: RuleSettings) =>
-  bars.length >= Math.max(r.long_average_days, r.breakout_days + 1);
+/** Days without which a rule cannot be applied. */
+export const neededDays = (r: RuleSettings) => Math.max(r.long_average_days, r.breakout_days + 1);
 
-/** Rules 2 to 5 on the latest day. A breakout wins over a pullback seen the same day. */
-export function detectSignal(bars: Bar[], r: RuleSettings): Signal | null {
+/** Whether there are enough days to apply every rule. */
+export const hasHistory = (bars: Bar[], r: RuleSettings) => bars.length >= neededDays(r);
+
+/** What each rule saw on the latest day, whether or not the settings use it. */
+export interface RuleReading {
+  close: number;
+  previousDayHigh: number;
+  shortAverage: number;
+  longAverage: number;
+  /** Rule 2: the stock itself trends upwards. */
+  trend: boolean;
+  /** Rule 3: a recent low came near the short average, and the price bounces above it. */
+  pullback: boolean;
+  /** How far above the short average the nearest recent low stayed, in percent. */
+  pullbackGap: number;
+  /** Rule 4: a close above the previous highs, with an unusual volume. */
+  breakout: boolean;
+  previousHigh: number;
+  volumeRatio: number;
+  /** Rule 5, for an entry at the latest close. Null when the stop would make no sense. */
+  levels: Levels | null;
+}
+
+/** Reads rules 2 to 5 on the latest day, or null when there are not enough days. */
+export function readRules(bars: Bar[], r: RuleSettings): RuleReading | null {
   const today = bars.at(-1);
   const yesterday = bars.at(-2);
   const longAverage = movingAverage(bars, r.long_average_days);
@@ -84,25 +111,18 @@ export function detectSignal(bars: Bar[], r: RuleSettings): Signal | null {
     return null;
   if (!hasHistory(bars, r)) return null;
 
-  // Rule 2: the stock itself trends upwards.
-  if (today.close <= longAverage || shortAverage <= longAverage) return null;
-
-  // Rule 3: a recent low came near the short average, and the price bounces above it.
-  const nearAverage = bars.slice(-r.pullback_days).some((bar, i, recent) => {
+  let nearAverage = false;
+  let pullbackGap = Infinity;
+  bars.slice(-r.pullback_days).forEach((bar, i, recent) => {
     const average = movingAverage(bars, r.short_average_days, recent.length - 1 - i);
-    return average !== null && bar.low <= average * (1 + r.pullback_percent / 100);
+    if (average === null) return;
+    nearAverage ||= bar.low <= average * (1 + r.pullback_percent / 100);
+    pullbackGap = Math.min(pullbackGap, (bar.low / average - 1) * 100);
   });
-  const pullback =
-    r.pullback_enabled && nearAverage && today.close > yesterday.high && today.close > shortAverage;
 
-  // Rule 4: a close above the previous highs, with an unusual volume.
   const previousHigh = Math.max(...bars.slice(-r.breakout_days - 1, -1).map((b) => b.high));
   const averageVolume = mean(bars.slice(-r.volume_days).map((b) => b.volume));
   const volumeRatio = averageVolume > 0 ? today.volume / averageVolume : 0;
-  const breakout =
-    r.breakout_enabled && today.close > previousHigh && volumeRatio > r.volume_threshold;
-
-  if (!pullback && !breakout) return null;
 
   // Rule 5: the stop follows the volatility, the target follows the risk.
   const risk = r.atr_multiple * atr;
@@ -111,11 +131,35 @@ export function detectSignal(bars: Bar[], r: RuleSettings): Signal | null {
     stop_price: today.close - risk,
     target_price: today.close + r.reward_multiple * risk,
   };
-  if (risk <= 0 || levels.stop_price <= 0) return null;
-  if (riskReward(levels) < r.min_reward_risk - 1e-9) return null;
+  return {
+    close: today.close,
+    previousDayHigh: yesterday.high,
+    shortAverage,
+    longAverage,
+    trend: today.close > longAverage && shortAverage > longAverage,
+    pullback: nearAverage && today.close > yesterday.high && today.close > shortAverage,
+    pullbackGap,
+    breakout: today.close > previousHigh && volumeRatio > r.volume_threshold,
+    previousHigh,
+    volumeRatio,
+    levels: risk > 0 && levels.stop_price > 0 ? levels : null,
+  };
+}
+
+/** Whether these levels pay enough for their risk. */
+export const paysEnough = (levels: Levels, r: RuleSettings) =>
+  riskReward(levels) >= r.min_reward_risk - 1e-9;
+
+/** Rules 2 to 5 on the latest day. A breakout wins over a pullback seen the same day. */
+export function detectSignal(bars: Bar[], r: RuleSettings): Signal | null {
+  const reading = readRules(bars, r);
+  if (!reading?.trend || !reading.levels || !paysEnough(reading.levels, r)) return null;
+  const breakout = r.breakout_enabled && reading.breakout;
+  if (!breakout && !(r.pullback_enabled && reading.pullback)) return null;
+  const { shortAverage, longAverage, previousHigh, volumeRatio } = reading;
   return {
     type: breakout ? "cassure" : "repli",
-    ...levels,
+    ...reading.levels,
     facts: { shortAverage, longAverage, previousHigh, volumeRatio },
   };
 }

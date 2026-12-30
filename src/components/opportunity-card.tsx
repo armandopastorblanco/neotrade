@@ -16,11 +16,12 @@ import { PriceLadder } from "@/components/price-ladder";
 import { Stars } from "@/components/stars";
 import { Button } from "@/components/ui/button";
 import { opportunityText } from "@/lib/alert-text";
-import { opportunitiesQuery, setOpportunityStatus, type Opportunity } from "@/lib/data";
+import { opportunitiesQuery, setOpportunityStatus } from "@/lib/data";
 import { finnhubSymbol } from "@/lib/finnhub-symbol";
 import { formatDate, formatNumber } from "@/lib/format";
 import { getMessages, useI18n } from "@/lib/i18n";
-import { riskReward, type OpportunityStatus } from "@/lib/trading";
+import type { OpportunityView, Recommendation } from "@/lib/scan/recommendation";
+import { riskReward, type AssetType, type OpportunityStatus } from "@/lib/trading";
 import { cn } from "@/lib/utils";
 
 const STATUS_STYLES: Record<OpportunityStatus, string> = {
@@ -43,13 +44,78 @@ export function StatusTag({ status }: { status: OpportunityStatus }) {
   );
 }
 
+export function HeldBadge() {
+  const { m } = useI18n();
+  return (
+    <li className="inline-flex items-center gap-1.5 rounded-md border border-primary px-2 py-1 text-primary">
+      <Wallet className="size-3.5" aria-hidden="true" />
+      {m.opportunities.held}
+    </li>
+  );
+}
+
+export function RatingBadge({ value }: { value: number | null }) {
+  const { m } = useI18n();
+  return (
+    <li
+      className={cn(
+        "inline-flex items-center rounded-md bg-secondary px-2 py-1",
+        value === null && "text-muted-foreground",
+      )}
+    >
+      {value === null ? (
+        m.opportunities.ratingUnknown
+      ) : (
+        <>
+          <span className="sr-only">{m.opportunities.rating} </span>
+          <Stars value={value} />
+        </>
+      )}
+    </li>
+  );
+}
+
+export function CalculateButton({
+  opportunity: o,
+}: {
+  opportunity: {
+    symbol: string;
+    asset_type: AssetType;
+    entry_price: number;
+    stop_price: number;
+    currency: string;
+  };
+}) {
+  const { m } = useI18n();
+  return (
+    <Button asChild variant="outline">
+      <Link
+        to="/calculateur"
+        search={{
+          actif: o.symbol,
+          type: o.asset_type,
+          entree: o.entry_price,
+          stop: o.stop_price,
+          devise: o.currency,
+        }}
+        aria-label={m.opportunities.calculateFor(o.symbol)}
+      >
+        <Calculator /> {m.opportunities.calculate}
+      </Link>
+    </Button>
+  );
+}
+
 export function OpportunityCard({
   opportunity: o,
   held,
+  place = "list",
 }: {
-  opportunity: Opportunity;
+  opportunity: OpportunityView;
   /** The stock is already in the imported portfolio. */
   held: boolean;
+  /** Under its own analysis, the card does not link to it; a copy of a past day has no button. */
+  place?: "list" | "analysis" | "copy";
 }) {
   const { m, lang } = useI18n();
   const { thesis, horizon } = opportunityText(o, lang);
@@ -59,6 +125,21 @@ export function OpportunityCard({
     onSuccess: (_, status) => {
       queryClient.setQueryData(opportunitiesQuery.queryKey, (list) =>
         list?.map((item) => (item.id === o.id ? { ...item, status } : item)),
+      );
+      queryClient.setQueriesData<Recommendation | null>(
+        { queryKey: ["recommendation"] },
+        (shown) =>
+          shown?.card.state === "signal"
+            ? {
+                ...shown,
+                card: {
+                  ...shown.card,
+                  opportunities: shown.card.opportunities.map((item) =>
+                    item.id === o.id ? { ...item, status } : item,
+                  ),
+                },
+              }
+            : shown,
       );
     },
     onError: () => toast.error(getMessages().opportunities.statusFailed),
@@ -83,33 +164,14 @@ export function OpportunityCard({
         </header>
         {(o.signal_type || o.close_reason || held) && (
           <ul className="mt-2.5 flex flex-wrap gap-1.5 text-xs font-medium">
-            {held && (
-              <li className="inline-flex items-center gap-1.5 rounded-md border border-primary px-2 py-1 text-primary">
-                <Wallet className="size-3.5" aria-hidden="true" />
-                {m.opportunities.held}
-              </li>
-            )}
+            {held && <HeldBadge />}
             {o.signal_type && (
               <li className="rounded-md bg-secondary px-2 py-1">
                 {m.opportunities.signal[o.signal_type]}
               </li>
             )}
             {o.signal_type && o.asset_type === "action" && (
-              <li
-                className={cn(
-                  "inline-flex items-center rounded-md bg-secondary px-2 py-1",
-                  o.fundamental_score === null && "text-muted-foreground",
-                )}
-              >
-                {o.fundamental_score === null ? (
-                  m.opportunities.ratingUnknown
-                ) : (
-                  <>
-                    <span className="sr-only">{m.opportunities.rating} </span>
-                    <Stars value={o.fundamental_score} />
-                  </>
-                )}
-              </li>
+              <RatingBadge value={o.fundamental_score} />
             )}
             {o.close_reason && o.closed_on ? (
               <li
@@ -161,60 +223,50 @@ export function OpportunityCard({
         </div>
       </div>
 
-      <div className="mt-4 flex gap-2">
-        {o.status === "nouvelle" ? (
-          <>
-            <Button className="flex-1" disabled={isPending} onClick={() => mutate("suivie")}>
-              <Check /> {m.opportunities.follow}
-            </Button>
-            <Button
-              variant="outline"
-              className="flex-1"
-              disabled={isPending}
-              onClick={() => mutate("ignoree")}
-            >
-              <EyeOff /> {m.opportunities.ignore}
-            </Button>
-          </>
-        ) : (
-          <Button
-            variant="outline"
-            className="flex-1"
-            disabled={isPending}
-            onClick={() => mutate("nouvelle")}
-          >
-            <RotateCcw /> {ignored ? m.opportunities.unignore : m.opportunities.unfollow}
-          </Button>
-        )}
-      </div>
-      <div className="mt-2 flex flex-col gap-2">
-        <Button asChild variant="outline">
-          <Link
-            to="/calculateur"
-            search={{
-              actif: o.symbol,
-              type: o.asset_type,
-              entree: o.entry_price,
-              stop: o.stop_price,
-              devise: o.currency,
-            }}
-            aria-label={m.opportunities.calculateFor(o.symbol)}
-          >
-            <Calculator /> {m.opportunities.calculate}
-          </Link>
-        </Button>
-        {o.asset_type === "action" && (
-          <Button asChild variant="outline">
-            <Link
-              to="/analyse/$symbol"
-              params={{ symbol: finnhubSymbol(o.symbol, o.exchange) }}
-              aria-label={`${m.opportunities.analyse}, ${o.symbol}`}
-            >
-              <ChartNoAxesColumn /> {m.opportunities.analyse}
-            </Link>
-          </Button>
-        )}
-      </div>
+      {place !== "copy" && (
+        <>
+          <div className="mt-4 flex gap-2">
+            {o.status === "nouvelle" ? (
+              <>
+                <Button className="flex-1" disabled={isPending} onClick={() => mutate("suivie")}>
+                  <Check /> {m.opportunities.follow}
+                </Button>
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  disabled={isPending}
+                  onClick={() => mutate("ignoree")}
+                >
+                  <EyeOff /> {m.opportunities.ignore}
+                </Button>
+              </>
+            ) : (
+              <Button
+                variant="outline"
+                className="flex-1"
+                disabled={isPending}
+                onClick={() => mutate("nouvelle")}
+              >
+                <RotateCcw /> {ignored ? m.opportunities.unignore : m.opportunities.unfollow}
+              </Button>
+            )}
+          </div>
+          <div className="mt-2 flex flex-col gap-2">
+            <CalculateButton opportunity={o} />
+            {o.asset_type === "action" && place === "list" && (
+              <Button asChild variant="outline">
+                <Link
+                  to="/analyse/$symbol"
+                  params={{ symbol: finnhubSymbol(o.symbol, o.exchange) }}
+                  aria-label={`${m.opportunities.analyse}, ${o.symbol}`}
+                >
+                  <ChartNoAxesColumn /> {m.opportunities.analyse}
+                </Link>
+              </Button>
+            )}
+          </div>
+        </>
+      )}
     </article>
   );
 }

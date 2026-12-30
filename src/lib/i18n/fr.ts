@@ -1,8 +1,15 @@
 import type { Criterion, NotRated, ReportFailure } from "@/lib/fundamentals";
 import type { Channel, Profile } from "@/lib/preferences";
 import type { SheetFailure } from "@/lib/portfolio/report";
+import type { Blocked, CheckState, Checks, PriceProblem } from "@/lib/scan/recommendation";
 import type { Sector } from "@/lib/sectors";
 import type { AssetType, Direction, Emotion, OpportunityStatus, SignalType } from "@/lib/trading";
+import type { WatchlistSort } from "@/lib/watchlist-view";
+
+/** Figures of a rule, already written in the current language. */
+type PullbackTexts = Record<"gap" | "percent" | "close" | "high", string> &
+  Record<"days" | "shortDays", number>;
+type BreakoutTexts = Record<"close" | "high" | "volume" | "threshold", string> & { days: number };
 
 // French is the source language: en.ts and es.ts must provide the same keys.
 export const fr = {
@@ -134,6 +141,8 @@ export const fr = {
     riskDetail: (limit: string) => `Votre limite est de ${limit} par trade.`,
     streak: (count: number) => `${count} pertes d'affilée`,
     streakDetail: "Relisez vos dernières raisons d'entrée avant le prochain trade.",
+    awaitedDetail: (direction: Direction, horizon: string) =>
+      `Signal que vous attendiez, ${direction === "achat" ? "à l'achat" : "à la vente"}, ${horizon}.`,
     signalDetail: (direction: Direction, horizon: string) =>
       `Signal du scan ${direction === "achat" ? "à l'achat" : "à la vente"}, ${horizon}.`,
     positions: (count: number) => `${count} positions ouvertes`,
@@ -171,6 +180,23 @@ export const fr = {
     statusFailed: "Le statut n'a pas été enregistré. Réessayez.",
   },
   watchlist: {
+    analyse: "Analyser",
+    analyseLabel: (symbol: string) => `Analyser ${symbol}`,
+    trend: {
+      up: (score: string) => `En hausse depuis l'analyse précédente (${score} sur 5)`,
+      down: (score: string) => `En baisse depuis l'analyse précédente (${score} sur 5)`,
+    },
+    sortBy: "Trier par",
+    sortOptions: { added: "Date d'ajout", score: "Note", analysis: "Date d'analyse" } as Record<
+      WatchlistSort,
+      string
+    >,
+    ascending: "Ordre croissant",
+    descending: "Ordre décroissant",
+    minimum: "Note minimale",
+    anyScore: "Toutes",
+    atLeast: (score: string) => `${score} et plus`,
+    noneAbove: "Aucun actif n'atteint cette note.",
     tabMine: "Mes actifs",
     tabUniverse: "Univers du scan",
     description: "Une alerte s'affiche quand une opportunité concerne l'un de ces actifs.",
@@ -487,6 +513,82 @@ export const fr = {
       back: "Continuer à modifier",
     },
   },
+  recommendation: {
+    title: "Recommandation",
+    stateOn: (date: string) => `État au ${date}`,
+    working: "Lecture des cours et vérification des règles…",
+    failed: "La carte n'a pas pu être calculée.",
+    noCopy: "L'état de la carte n'était pas encore enregistré avec cette analyse.",
+    none: "Aucun signal d'achat aujourd'hui",
+    unavailable: "Recommandation indisponible",
+    rulesLabel: "Règles du scan",
+    rules: {
+      index: "Filtre d'indice",
+      trend: "Tendance",
+      pullback: "Repli",
+      breakout: "Cassure",
+      earnings: "Résultats proches",
+    } as Record<keyof Checks, string>,
+    states: {
+      ok: "Validée",
+      no: "Non validée",
+      off: "Désactivée",
+      unknown: "Inconnue",
+    } as Record<CheckState, string>,
+    earningsStates: {
+      ok: "Non",
+      no: "Oui, à surveiller",
+      off: "–",
+      unknown: "Date inconnue",
+    } as Record<CheckState, string>,
+    values: {
+      index: (name: string, close: string, average: string, days: number) =>
+        `${name} : clôture ${close}, MM${days} ${average}.`,
+      indexUnknown: (name: string) => `${name} : cours indisponibles, donc aucun signal possible.`,
+      trend: (close: string, short: string, shortDays: number, long: string, longDays: number) =>
+        `Cours ${close}, MM${shortDays} ${short}, MM${longDays} ${long}.`,
+      pullback: (v: PullbackTexts) =>
+        `Plus bas à ${v.gap} de la MM${v.shortDays} sur ${v.days} séances (maximum ${v.percent}). Clôture ${v.close}, plus haut de la veille ${v.high}.`,
+      breakout: (v: BreakoutTexts) =>
+        `Clôture ${v.close}, plus haut des ${v.days} séances précédentes ${v.high}. Volume ${v.volume} fois la moyenne (minimum ${v.threshold}).`,
+      earnings: (date: string, days: number) =>
+        `Prochains résultats : ${date}. Alerte à moins de ${days} jours.`,
+      earningsUnknown: "Aucune date publiée. Cela ne bloque pas un signal.",
+    },
+    levels: "Niveaux indicatifs, aucun signal",
+    levelsHint: (date: string) =>
+      `Calculés avec vos Réglages, comme si l'entrée se faisait à la clôture du ${date}.`,
+    blocked: {
+      market: "Aucun signal possible : cette place est désactivée dans vos Réglages.",
+      type: "Aucun signal possible : les actions sont désactivées dans vos Réglages.",
+      sector: "Aucun signal possible : ce secteur est exclu dans vos Réglages.",
+      cap: "Aucun signal possible : la capitalisation est sous le minimum de vos Réglages.",
+      stars: "Aucun signal possible : la note est sous le minimum de vos Réglages.",
+      ratio: "Aucun signal possible : le gain/risque est sous le minimum de vos Réglages.",
+      closed: "Le signal du jour sur ce titre est déjà clôturé.",
+    } as Record<Blocked, string>,
+    problems: {
+      market: "Cours indisponibles : le scan ne couvre pas cette place de cotation.",
+      plan: "Cours indisponibles : votre formule Twelve Data ne couvre pas cette place.",
+      symbol: "Cours indisponibles : symbole inconnu sur cette place.",
+      currency: "Cours indisponibles : la devise reçue ne correspond pas à cette place.",
+      key: "Cours indisponibles : la clé Twelve Data est absente ou refusée.",
+      limit: "Cours indisponibles : la limite de lectures est atteinte. Réessayez dans une minute.",
+      unavailable: "Cours indisponibles : la source des cours n'a pas répondu.",
+    } as Record<Exclude<PriceProblem, "history" | "stale">, string>,
+    history: (days: number, needed: number) =>
+      `Historique insuffisant : ${days} séances disponibles, ${needed} nécessaires pour appliquer les règles.`,
+    stale: (date: string) => `Cours indisponibles : la dernière clôture connue date du ${date}.`,
+    alert: "M'alerter si un signal apparaît",
+    stopAlert: "Ne plus m'alerter",
+    alertHint:
+      "Ce titre est lu à chaque scan du matin. L'alerte passe en premier et suit les canaux et l'heure de vos Réglages.",
+    alertOn: (symbol: string) => `Alerte activée pour ${symbol}`,
+    alertOff: (symbol: string) => `Alerte désactivée pour ${symbol}`,
+    alertFailed: "L'alerte n'a pas été enregistrée. Réessayez.",
+    addToScan: "Ajouter au scan quotidien",
+    notScanned: "Ce titre n'est pas dans le scan quotidien. Seul l'administrateur peut l'ajouter.",
+  },
   fundamentals: {
     title: "Analyse fondamentale",
     open: "Analyser une action",
@@ -528,7 +630,19 @@ export const fr = {
     summary: "Synthèse",
     noComments:
       "Les commentaires n'ont pas pu être rédigés. Les notes restent calculées à partir des chiffres.",
-    dataDate: (date: string, until: string) => `Fiche du ${date}, conservée jusqu'au ${until}.`,
+    dataDate: (date: string, figures: string, until: string) =>
+      `Analyse du ${date}. Chiffres lus le ${figures}, réutilisés jusqu'au ${until}.`,
+    tabAnalysis: "Analyse",
+    tabHistory: "Historique",
+    refresh: "Actualiser",
+    refreshing: "Analyse…",
+    refreshed: "Nouvelle analyse enregistrée",
+    refreshFailed: "La nouvelle analyse n'a pas abouti. La précédente est conservée.",
+    latest: "Dernière",
+    pastAnalysis: (date: string) => `Analyse passée, du ${date}.`,
+    backToLatest: "Voir la dernière analyse",
+    pastMissing: "Cette analyse est introuvable.",
+    historyFailed: "L'historique n'a pas pu être chargé.",
     source: "Source",
     annualReport: (year: string) => `rapport annuel ${year}`,
     yahoo: (year: string) => `Yahoo Finance, exercice ${year}`,

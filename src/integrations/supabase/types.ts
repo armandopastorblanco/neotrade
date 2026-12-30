@@ -47,10 +47,12 @@ export type Database = {
           comments: Json | null
           created_at: string
           figures: NonNullable<Json>
+          figures_at: string
           global_score: number | null
           id: string
           keep_until: string
           name: string
+          recommendation: Json | null
           scores: NonNullable<Json>
           sector: string | null
           source: Json | null
@@ -62,10 +64,12 @@ export type Database = {
           comments?: Json | null
           created_at?: string
           figures: NonNullable<Json>
+          figures_at?: string
           global_score?: number | null
           id?: string
           keep_until?: string
           name: string
+          recommendation?: Json | null
           scores: NonNullable<Json>
           sector?: string | null
           source?: Json | null
@@ -76,10 +80,12 @@ export type Database = {
           comments?: Json | null
           created_at?: string
           figures?: NonNullable<Json>
+          figures_at?: string
           global_score?: number | null
           id?: string
           keep_until?: string
           name?: string
+          recommendation?: Json | null
           scores?: NonNullable<Json>
           sector?: string | null
           source?: Json | null
@@ -147,6 +153,7 @@ export type Database = {
           is_demo: boolean
           name: string
           next_earnings_on: string | null
+          on_demand: boolean
           published_on: string
           reward_risk: number | null
           sector: string | null
@@ -179,6 +186,7 @@ export type Database = {
           is_demo?: boolean
           name: string
           next_earnings_on?: string | null
+          on_demand?: boolean
           published_on?: string
           reward_risk?: never
           sector?: string | null
@@ -210,6 +218,7 @@ export type Database = {
           is_demo?: boolean
           name?: string
           next_earnings_on?: string | null
+          on_demand?: boolean
           published_on?: string
           reward_risk?: never
           sector?: string | null
@@ -678,6 +687,34 @@ export type Database = {
         }
         Relationships: []
       }
+      signal_alerts: {
+        Row: {
+          created_at: string
+          exchange: string
+          id: string
+          name: string
+          symbol: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          exchange: string
+          id?: string
+          name: string
+          symbol: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          exchange?: string
+          id?: string
+          name?: string
+          symbol?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       ticker_mapping: {
         Row: {
           closes: NonNullable<Json>
@@ -862,7 +899,19 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      latest_fundamental_reports: {
+        Row: {
+          created_at: string | null
+          global_score: number | null
+          id: string | null
+          name: string | null
+          previous_score: number | null
+          symbol: string | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
     }
     Functions: {
       has_role: {

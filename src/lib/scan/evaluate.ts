@@ -24,18 +24,26 @@ export const isScanned = (
 export const ratingOf = (facts: StockFacts, p: Preferences): number | null =>
   facts.figures && scoreFigures(facts.figures, facts.industry, p.fundamental_grid).global;
 
+/** The setting that keeps a stock out. */
+export const FILTERS = ["market", "type", "sector", "cap", "stars"] as const;
+export type Filter = (typeof FILTERS)[number];
+
 /**
- * Filters on the company. What is unknown never blocks a signal: the owner wants it created and
- * marked, as with an unknown results date.
+ * First filter that keeps the company out, or null. What is unknown never blocks a signal: the
+ * owner wants it created and marked, as with an unknown results date.
  */
-export function passesFilters(facts: StockFacts, p: Preferences): boolean {
-  if (!isScanned(facts, p)) return false;
+export function blockingFilter(facts: StockFacts, p: Preferences): Filter | null {
+  if (!p.scan_exchanges.includes(facts.exchange)) return "market";
+  if (!isScanned(facts, p)) return "type";
   const sector = sectorOf(facts.industry);
-  if (sector && p.excluded_sectors.includes(sector)) return false;
-  if (facts.marketCap !== null && facts.marketCap < p.min_market_cap * 1000) return false;
+  if (sector && p.excluded_sectors.includes(sector)) return "sector";
+  if (facts.marketCap !== null && facts.marketCap < p.min_market_cap * 1000) return "cap";
   const rating = ratingOf(facts, p);
-  return rating === null || rating >= p.min_stars;
+  return rating === null || rating >= p.min_stars ? null : "stars";
 }
+
+export const passesFilters = (facts: StockFacts, p: Preferences) =>
+  blockingFilter(facts, p) === null;
 
 /** Signals the rules would have created since a day, one at a time for each kind as in the scan. */
 export function replaySignals(

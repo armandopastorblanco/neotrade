@@ -35,7 +35,8 @@ use the editor.
 - Scheduled work is an App Workflow under `src/lib/workflows/`, and server logic is a TanStack server function, because this stack does not use edge functions.
 - Prices are read once for everyone (`universe`, editable by `admin` in `user_roles` only, and `market_data`, written by the scan only), then each person's `settings` are applied to them, because readings are limited and thresholds are personal.
 - A preference is a typed column of `settings`, listed in `src/lib/preferences.ts`; a trigger raises `version` and fills `settings_history`, because no path may change a setting without a trace.
-- The scan and the settings preview share `src/lib/scan/evaluate.ts`, because a preview that follows other rules would lie.
+- The scan, the settings preview and the recommendation card share `src/lib/scan/evaluate.ts` and `rules.ts`, because a page that follows other rules would lie.
+- A row of `fundamental_reports` is never changed after it is saved, its card copy included, because the history must show what was true that day.
 - Signal rules and indicators are pure functions in `src/lib/scan/`, and fundamental scoring in `src/lib/fundamentals.ts`, both tested, because the AI and the pages must never decide a level or a score.
 - Every user-owned table has a `user_id` defaulting to `auth.uid()` and an owner-only policy, because the app must open to several people without a schema change.
 - A scanned row of `opportunities` belongs to the person whose settings created it (`user_id`, `settings_version`), and only examples have no owner; the status lives in `opportunity_statuses`, because people cannot write in `opportunities`.

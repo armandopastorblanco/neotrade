@@ -20,6 +20,15 @@ const responseSchema = z.union([
   z.object({ status: z.literal("error"), code: z.number(), message: z.string() }),
 ]);
 
+/** The key or the credits: this concerns every stock, so a whole batch stops. */
+export class TwelveDataStopped extends Error {
+  constructor(readonly reason: "key" | "limit") {
+    super(
+      reason === "key" ? "Twelve Data refused the API key." : "Twelve Data credit limit reached.",
+    );
+  }
+}
+
 /** Why one stock could not be read. The Watchlist page has a text for each. */
 export type ReadError = "plan" | "symbol" | "currency" | "unavailable";
 
@@ -59,9 +68,8 @@ export async function fetchDailyBars(
   }
   const data = parsed.data;
   if (data.status === "error") {
-    // These two concern every stock, so the whole batch stops.
-    if (data.code === 401) throw new Error("Twelve Data refused the API key.");
-    if (data.code === 429) throw new Error("Twelve Data credit limit reached.");
+    if (data.code === 401) throw new TwelveDataStopped("key");
+    if (data.code === 429) throw new TwelveDataStopped("limit");
     if (data.code === 403 || /\bplan\b|upgrad/i.test(data.message)) return { error: "plan" };
     return { error: data.code === 400 || data.code === 404 ? "symbol" : "unavailable" };
   }

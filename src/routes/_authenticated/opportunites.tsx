@@ -7,9 +7,10 @@ import { OpportunityCard } from "@/components/opportunity-card";
 import { PageHeader } from "@/components/page-header";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/route-states";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { holdingsQuery, isHeld, opportunitiesQuery } from "@/lib/data";
+import { holdingsQuery, opportunitiesQuery } from "@/lib/data";
 import { useI18n } from "@/lib/i18n";
 import { pageMeta } from "@/lib/page-meta";
+import { isHeld } from "@/lib/portfolio/held";
 
 export const Route = createFileRoute("/_authenticated/opportunites")({
   validateSearch: z.object({ marche: z.string().default("bourse").catch("bourse") }),

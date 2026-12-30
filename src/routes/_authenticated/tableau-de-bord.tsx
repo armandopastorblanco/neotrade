@@ -17,6 +17,7 @@ import {
   portfolioQuery,
   sectorsQuery,
   settingsQuery,
+  signalAlertsQuery,
   tradesQuery,
   watchlistQuery,
   type Opportunity,
@@ -52,6 +53,7 @@ export const Route = createFileRoute("/_authenticated/tableau-de-bord")({
       queryClient.ensureQueryData(sectorsQuery),
       queryClient.ensureQueryData(holdingsQuery),
       queryClient.ensureQueryData(portfolioQuery),
+      queryClient.ensureQueryData(signalAlertsQuery),
     ]),
   component: DashboardPage,
   pendingComponent: RoutePending,
@@ -78,6 +80,7 @@ function DashboardPage() {
     { data: sectors },
     { data: held },
     { data: portfolio },
+    { data: awaited },
   ] = useSuspenseQueries({
     queries: [
       opportunitiesQuery,
@@ -87,6 +90,7 @@ function DashboardPage() {
       sectorsQuery,
       holdingsQuery,
       portfolioQuery,
+      signalAlertsQuery,
     ],
   });
 
@@ -107,6 +111,7 @@ function DashboardPage() {
   const alertsOn = settings.notification_channels.includes("app");
   const all = computeAlerts({
     opportunities,
+    awaited,
     watchlist,
     trades,
     capital,

@@ -1,19 +1,34 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Check, ExternalLink, Plus, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Check, ExternalLink, Plus, RefreshCw, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
+import { z } from "zod";
 
 import { PageHeader } from "@/components/page-header";
+import {
+  CurrentRecommendation,
+  PastRecommendation,
+  recommendationKey,
+} from "@/components/recommendation-card";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/route-states";
 import { Stars } from "@/components/stars";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isOutdated } from "@/lib/annual-figures";
-import { addToWatchlist, watchlistQuery } from "@/lib/data";
+import {
+  addToWatchlist,
+  holdingRatingsQuery,
+  isAdminQuery,
+  latestReportsQuery,
+  opportunitiesQuery,
+  reportHistoryQuery,
+  watchlistQuery,
+} from "@/lib/data";
 import { plainSymbol } from "@/lib/finnhub-symbol";
-import { formatNumber, formatPercent } from "@/lib/format";
+import { formatDateTime, formatNumber, formatPercent } from "@/lib/format";
 import {
   CRITERIA,
   FIGURE,
@@ -22,29 +37,70 @@ import {
   type FundamentalReport,
   type ReportSource,
 } from "@/lib/fundamentals";
+import type { SavedReport } from "@/lib/fundamentals-history";
 import { getFundamentalReport } from "@/lib/fundamentals.functions";
 import { getLocale, getMessages, useI18n, type Messages } from "@/lib/i18n";
 import { pageMeta } from "@/lib/page-meta";
+import { getRecommendation } from "@/lib/scan/recommendation.functions";
 
 export const Route = createFileRoute("/_authenticated/analyse/$symbol")({
+  validateSearch: z.object({
+    onglet: z.string().optional().catch(undefined),
+    /** A past analysis to open again. */
+    fiche: z.string().optional().catch(undefined),
+  }),
   head: () => pageMeta("analysis"),
+  loader: ({ context: { queryClient } }) => queryClient.ensureQueryData(isAdminQuery),
   component: AnalysisPage,
   pendingComponent: RoutePending,
   errorComponent: RouteError,
   notFoundComponent: RouteNotFound,
 });
 
+const longDate = (iso: string) =>
+  new Date(iso).toLocaleDateString(getLocale(), { day: "numeric", month: "long", year: "numeric" });
+
 function AnalysisPage() {
   const { m } = useI18n();
   const symbol = Route.useParams().symbol.toUpperCase();
+  const { onglet, fiche } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const queryClient = useQueryClient();
   const load = useServerFn(getFundamentalReport);
+  const reportKey = ["fundamental-report", symbol];
+
+  /** A new analysis also changes every list that quotes the latest one. */
+  async function run(refresh: boolean) {
+    const answer = await load({ data: { symbol, refresh } });
+    if ("created" in answer && answer.created) {
+      queryClient.setQueryData(recommendationKey(symbol), answer.created);
+      void queryClient.invalidateQueries({ queryKey: ["fundamental-reports"] });
+      void queryClient.invalidateQueries({ queryKey: holdingRatingsQuery.queryKey });
+      if (answer.created.card.state === "signal")
+        void queryClient.invalidateQueries({ queryKey: opportunitiesQuery.queryKey });
+    }
+    return answer;
+  }
+
   // Not a loader: the first reading takes a while, and the page says what it is doing.
   const { data, isError, isFetching, refetch } = useQuery({
-    queryKey: ["fundamental-report", symbol],
-    queryFn: () => load({ data: { symbol } }),
+    queryKey: reportKey,
+    queryFn: () => run(false),
     staleTime: Infinity,
     retry: false,
     refetchOnWindowFocus: false,
+  });
+  const refresh = useMutation({
+    mutationFn: () => run(true),
+    onSuccess: (answer) => {
+      if (answer.error !== null) {
+        toast.error(getMessages().fundamentals.failures[answer.error]);
+        return;
+      }
+      queryClient.setQueryData(reportKey, answer);
+      toast.success(getMessages().fundamentals.refreshed);
+    },
+    onError: () => toast.error(getMessages().fundamentals.refreshFailed),
   });
 
   if (isFetching) {
@@ -63,7 +119,7 @@ function AnalysisPage() {
       </div>
     );
   }
-  if (isError || !data || data.error || !("report" in data)) {
+  if (isError || !data || data.error !== null) {
     return (
       <div className="max-w-3xl">
         <PageHeader title={symbol} description={m.fundamentals.title} />
@@ -76,25 +132,219 @@ function AnalysisPage() {
       </div>
     );
   }
-  return <Report report={data.report} />;
-}
 
-function Report({ report }: { report: FundamentalReport }) {
-  const { m } = useI18n();
-  const { comments, global } = report;
-  const longDate = (iso: string) =>
-    new Date(iso).toLocaleDateString(getLocale(), {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    });
+  const { report } = data;
+  const past = fiche !== undefined && fiche !== report.id ? fiche : null;
   return (
-    <article className="max-w-3xl">
+    <div className="max-w-3xl">
       <PageHeader
         title={report.name}
         description={[report.symbol, report.sector].filter(Boolean).join(", ")}
+        action={
+          <Button
+            variant="outline"
+            disabled={refresh.isPending}
+            onClick={() => {
+              refresh.mutate(undefined, {
+                onSuccess: (answer) => {
+                  if (answer.error !== null) return;
+                  // Leaves a past analysis for the new one, but not the history.
+                  void navigate({ to: ".", search: ({ fiche: _, ...prev }) => prev });
+                },
+              });
+            }}
+          >
+            <RefreshCw className={refresh.isPending ? "animate-spin" : ""} />
+            {refresh.isPending ? m.fundamentals.refreshing : m.fundamentals.refresh}
+          </Button>
+        }
       />
+      <Tabs
+        value={onglet === "historique" ? "historique" : "analyse"}
+        onValueChange={(value) =>
+          void navigate({
+            to: ".",
+            search: value === "historique" ? { onglet: value } : {},
+          })
+        }
+      >
+        <TabsList className="grid h-12 w-full grid-cols-2 md:inline-grid md:h-11 md:w-auto">
+          <TabsTrigger value="analyse" className="h-full min-w-0 px-2 md:px-5">
+            {m.fundamentals.tabAnalysis}
+          </TabsTrigger>
+          <TabsTrigger value="historique" className="h-full min-w-0 px-2 md:px-5">
+            {m.fundamentals.tabHistory}
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="analyse" className="mt-5">
+          {past ? (
+            <PastAnalysis symbol={symbol} id={past} />
+          ) : (
+            <>
+              <Report report={report} />
+              <LiveCard symbol={symbol} />
+            </>
+          )}
+        </TabsContent>
+        <TabsContent value="historique" className="mt-5">
+          <History symbol={symbol} latest={report.id} />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
 
+function CardSection({ note, children }: { note?: string; children: ReactNode }) {
+  const { m } = useI18n();
+  return (
+    <section aria-labelledby="recommandation" className="mt-10 max-w-xl">
+      <h2 id="recommandation" className="text-lg font-semibold">
+        {m.recommendation.title}
+      </h2>
+      {note && <p className="mt-1 text-sm font-medium text-primary">{note}</p>}
+      <div className="mt-3">{children}</div>
+    </section>
+  );
+}
+
+/** Today's card: the latest analysis always shows the current state. */
+function LiveCard({ symbol }: { symbol: string }) {
+  const { m } = useI18n();
+  const read = useServerFn(getRecommendation);
+  const queryClient = useQueryClient();
+  const { data, isPending, isError, isFetching, refetch } = useQuery({
+    queryKey: recommendationKey(symbol),
+    queryFn: async () => {
+      const found = await read({ data: { symbol } });
+      // The reading may have found a signal, or closed one.
+      void queryClient.invalidateQueries({ queryKey: opportunitiesQuery.queryKey });
+      return found;
+    },
+    staleTime: 5 * 60_000,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const retry = () => void refetch();
+  return (
+    <CardSection>
+      {isPending || (isFetching && data?.card.state === "unavailable") ? (
+        <>
+          <p role="status" className="mb-3 text-sm text-muted-foreground">
+            {m.recommendation.working}
+          </p>
+          <Skeleton className="h-64 w-full" aria-hidden="true" />
+        </>
+      ) : isError || !data ? (
+        <>
+          <p role="alert">{m.recommendation.failed}</p>
+          <Button variant="outline" className="mt-3" onClick={retry}>
+            {m.common.retry}
+          </Button>
+        </>
+      ) : (
+        <CurrentRecommendation symbol={symbol} recommendation={data} onRetry={retry} />
+      )}
+    </CardSection>
+  );
+}
+
+/** An analysis of the past, exactly as it was saved, with the card of that day. */
+function PastAnalysis({ symbol, id }: { symbol: string; id: string }) {
+  const { m } = useI18n();
+  const { data, isPending, isError } = useQuery(reportHistoryQuery(symbol));
+  if (isPending) return <Skeleton className="h-64 w-full" aria-hidden="true" />;
+  const report = data?.find((r) => r.id === id);
+  const back = (
+    <Link
+      to="."
+      search={{}}
+      className="inline-flex items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline"
+    >
+      <ArrowLeft className="size-4" aria-hidden="true" />
+      {m.fundamentals.backToLatest}
+    </Link>
+  );
+  if (isError || !report)
+    return (
+      <div className="space-y-3">
+        <p role="alert">{m.fundamentals.pastMissing}</p>
+        {back}
+      </div>
+    );
+  return (
+    <>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-md border border-dashed border-input px-3 py-2.5 text-sm">
+        <p>{m.fundamentals.pastAnalysis(formatDateTime(report.date))}</p>
+        {back}
+      </div>
+      <Report report={report} />
+      <CardSection note={m.recommendation.stateOn(longDate(report.date))}>
+        <PastRecommendation card={report.card} />
+      </CardSection>
+    </>
+  );
+}
+
+function History({ symbol, latest }: { symbol: string; latest: string }) {
+  const { m, lang } = useI18n();
+  const { data, isPending, isError, refetch } = useQuery(reportHistoryQuery(symbol));
+  if (isPending) return <Skeleton className="h-40 w-full" aria-hidden="true" />;
+  if (isError)
+    return (
+      <div className="space-y-3">
+        <p role="alert">{m.fundamentals.historyFailed}</p>
+        <Button variant="outline" onClick={() => void refetch()}>
+          {m.common.retry}
+        </Button>
+      </div>
+    );
+  return (
+    <ul aria-label={m.fundamentals.tabHistory} className="divide-y border-y">
+      {data.map((r) => (
+        <li key={r.id}>
+          <Link
+            to="."
+            search={r.id === latest ? {} : { fiche: r.id }}
+            className="block py-4 transition-colors hover:bg-card focus-visible:bg-card"
+          >
+            <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+              <span className="font-semibold">
+                {formatDateTime(r.date)}
+                {r.id === latest && (
+                  <span className="ml-2 rounded-md bg-secondary px-2 py-1 text-xs">
+                    {m.fundamentals.latest}
+                  </span>
+                )}
+              </span>
+              {r.global === null ? (
+                <span className="text-sm text-muted-foreground">{m.fundamentals.insufficient}</span>
+              ) : (
+                <Stars value={r.global} />
+              )}
+            </span>
+            <span className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-muted-foreground sm:grid-cols-3">
+              {CRITERIA.map((c) => (
+                <span key={c}>
+                  {m.fundamentals.criteria[c]}
+                  {lang === "fr" ? " : " : ": "}
+                  <span className="font-semibold text-foreground tabular-nums">
+                    {r.scores[c].stars === null ? "–" : `${r.scores[c].stars}/5`}
+                  </span>
+                </span>
+              ))}
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Report({ report }: { report: SavedReport }) {
+  const { m } = useI18n();
+  const { comments, global } = report;
+  return (
+    <article>
       <section
         aria-label={m.fundamentals.global}
         className="mb-8 rounded-xl border bg-card p-4 md:p-6"
@@ -131,7 +381,13 @@ function Report({ report }: { report: FundamentalReport }) {
       </ul>
 
       <footer className="mt-5 space-y-1 text-sm text-muted-foreground">
-        <p>{m.fundamentals.dataDate(longDate(report.date), longDate(report.keptUntil))}</p>
+        <p>
+          {m.fundamentals.dataDate(
+            longDate(report.date),
+            longDate(report.figuresAt),
+            longDate(report.keptUntil),
+          )}
+        </p>
         {comments && <p>{m.fundamentals.aiNote}</p>}
       </footer>
     </article>

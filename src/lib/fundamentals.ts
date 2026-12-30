@@ -82,9 +82,21 @@ export const FIGURE = {
   dividend: "payout",
 } as const satisfies Record<Criterion, keyof Figures>;
 
-export type NotRated = "missing" | "sector" | "noDividend" | "negativeEquity";
-export type Score = { stars: number } | { stars: null; reason: NotRated };
-export type Scores = Record<Criterion, Score>;
+const reasonSchema = z.enum(["missing", "sector", "noDividend", "negativeEquity"]);
+export type NotRated = z.infer<typeof reasonSchema>;
+const scoreSchema = z.union([
+  z.object({ stars: z.number() }),
+  z.object({ stars: z.null(), reason: reasonSchema }),
+]);
+export type Score = z.infer<typeof scoreSchema>;
+export const scoresSchema = z.object({
+  valuation: scoreSchema,
+  growth: scoreSchema,
+  profitability: scoreSchema,
+  debt: scoreSchema,
+  dividend: scoreSchema,
+}) satisfies z.ZodType<Record<Criterion, Score>>;
+export type Scores = z.infer<typeof scoresSchema>;
 
 const isFinancial = (sector: string | null) => /bank|insurance|financ/i.test(sector ?? "");
 const notRated = (reason: NotRated): Score => ({ stars: null, reason });
@@ -154,10 +166,14 @@ export const FINNHUB_SOURCE: ReportSource = {
 };
 
 export interface FundamentalReport {
+  id: string;
   symbol: string;
   name: string;
   sector: string | null;
+  /** When the analysis was made. */
   date: string;
+  /** When its figures were read, and until when a new analysis reuses them. */
+  figuresAt: string;
   keptUntil: string;
   source: ReportSource;
   figures: Figures;

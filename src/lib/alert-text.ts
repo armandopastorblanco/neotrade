@@ -25,7 +25,11 @@ export function alertText(
   switch (alert.kind) {
     case "opportunite": {
       const match = opportunities.find((o) => o.id === alert.opportunityId);
-      const write = alert.watched ? m.alerts.opportunityDetail : m.alerts.signalDetail;
+      const write = alert.awaited
+        ? m.alerts.awaitedDetail
+        : alert.watched
+          ? m.alerts.opportunityDetail
+          : m.alerts.signalDetail;
       return {
         title: m.alerts.opportunity(alert.symbol),
         detail: match ? write(match.direction, opportunityText(match, lang).horizon) : "",

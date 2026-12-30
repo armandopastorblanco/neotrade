@@ -4,19 +4,11 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Json } from "@/integrations/supabase/types";
 import { europeanCountry, finnhubSymbol, splitSymbol } from "@/lib/finnhub-symbol";
-import {
-  commentsSchema,
-  figuresSchema,
-  FINNHUB_SOURCE,
-  readGrid,
-  scoreFigures,
-  sourceSchema,
-  SYMBOL_PATTERN,
-  type FundamentalReport,
-  type ReportFailure,
-} from "@/lib/fundamentals";
+import { readGrid, scoreFigures, SYMBOL_PATTERN, type ReportFailure } from "@/lib/fundamentals";
+import { readReport, type SavedReport } from "@/lib/fundamentals-history";
+import type { Recommendation } from "@/lib/scan/recommendation";
 
-/** A report is reused this long, or a single day when a service failed to answer. */
+/** Figures are reused this long, or a single day when a service failed to answer. */
 const REUSE_DAYS = 90;
 const DAY = 86_400_000;
 
@@ -51,89 +43,94 @@ export const searchStocks = createServerFn({ method: "GET" })
     },
   );
 
+export type ReportAnswer =
+  | {
+      report: SavedReport;
+      /** Set when this call made a new analysis, with the card of the moment. */
+      created: Recommendation | null;
+      error: null;
+    }
+  | { error: ReportFailure };
+
+/**
+ * The latest analysis of a stock. Makes a new one when there is none, or on `refresh`: past ones
+ * are never changed. Figures that are still recent are reused, with the stars of today's grid.
+ */
 export const getFundamentalReport = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ symbol: z.string() }).parse(d))
+  .inputValidator((d) =>
+    z.object({ symbol: z.string(), refresh: z.boolean().default(false) }).parse(d),
+  )
   .handler(
-    async ({
-      data: { symbol },
-      context: { supabase },
-    }): Promise<{ report: FundamentalReport; error: null } | { error: ReportFailure }> => {
+    async ({ data: { symbol, refresh }, context: { supabase, userId } }): Promise<ReportAnswer> => {
       if (!SYMBOL_PATTERN.test(symbol)) return { error: "unknown" };
+      const latest = await supabase
+        .from("fundamental_reports")
+        .select("*")
+        .eq("symbol", symbol)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (latest.error) throw latest.error;
+      const saved = latest.data && readReport(latest.data);
+      if (saved && !refresh) return { report: saved, created: null, error: null };
+
       const { writeComments } = await import("@/lib/fundamentals.server");
       const { readCompany } = await import("@/lib/company.server");
       const { YahooUnavailable } = await import("@/lib/yahoo.server");
       const { FinnhubError } = await import("@/lib/finnhub.server");
+      const { safeRecommendation } = await import("@/lib/scan/recommendation.server");
 
-      const [settings, recent] = await Promise.all([
-        supabase.from("settings").select("fundamental_grid").maybeSingle(),
-        supabase
-          .from("fundamental_reports")
-          .select("*")
-          .eq("symbol", symbol)
-          .gt("keep_until", new Date().toISOString())
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-      ]);
+      const settings = await supabase.from("settings").select("fundamental_grid").maybeSingle();
       if (settings.error) throw settings.error;
-      if (recent.error) throw recent.error;
       const grid = readGrid(settings.data?.fundamental_grid);
 
-      const saved = recent.data;
-      const savedFigures = saved && figuresSchema.safeParse(saved.figures);
-      if (saved && savedFigures?.success) {
-        // The figures are reused, the stars follow the grid of the day.
-        const { sector, name } = saved;
-        const figures = savedFigures.data;
-        const { scores, global } = scoreFigures(figures, sector, grid);
-        const savedComments = commentsSchema.safeParse(saved.comments);
-        // The previous AI call may have billed even when its answer was lost: do not send it again.
-        const comments = savedComments.success ? savedComments.data : null;
-        const { error } = await supabase
-          .from("fundamental_reports")
-          .update({
-            scores: scores as unknown as NonNullable<Json>,
-            global_score: global,
-            ...(comments && { comments }),
-          })
-          .eq("id", saved.id);
-        if (error) throw error;
-        const source = sourceSchema.safeParse(saved.source).data ?? FINNHUB_SOURCE;
-        const report = { symbol, name, sector, source, figures, scores, global, comments };
-        const dates = { date: saved.created_at, keptUntil: saved.keep_until };
-        return { report: { ...report, ...dates }, error: null };
+      const isRecent = saved && saved.keptUntil > new Date().toISOString();
+      let company: Pick<SavedReport, "name" | "sector" | "figures" | "source">;
+      let figuresAt = new Date().toISOString();
+      let keptUntil: string;
+      if (isRecent) {
+        company = saved;
+        ({ figuresAt, keptUntil } = saved);
+      } else {
+        const listed = splitSymbol(symbol);
+        const stock = listed
+          ? await supabase
+              .from("universe")
+              .select("id, name, lei")
+              .eq("symbol", listed.symbol)
+              .eq("exchange", listed.exchange)
+              .maybeSingle()
+          : null;
+        if (stock?.error) throw stock.error;
+        let found: Awaited<ReturnType<typeof readCompany>>;
+        try {
+          found = await readCompany(symbol, stock?.data ?? null);
+        } catch (error) {
+          if (error instanceof FinnhubError) return { error: error.reason };
+          if (error instanceof YahooUnavailable) return { error: "europe" };
+          throw error;
+        }
+        if (!found) return { error: "unknown" };
+        const { lei } = found;
+        if (lei && stock?.data && !stock.data.lei) {
+          // Changes nothing for someone who is not an administrator.
+          const { error } = await supabase.from("universe").update({ lei }).eq("id", stock.data.id);
+          if (error) console.error("The LEI could not be saved", symbol, error);
+        }
+        company = found.company;
+        const days = found.company.temporary ? 1 : REUSE_DAYS;
+        keptUntil = new Date(Date.now() + days * DAY).toISOString();
       }
 
-      const listed = splitSymbol(symbol);
-      const stock = listed
-        ? await supabase
-            .from("universe")
-            .select("id, name, lei")
-            .eq("symbol", listed.symbol)
-            .eq("exchange", listed.exchange)
-            .maybeSingle()
-        : null;
-      if (stock?.error) throw stock.error;
-
-      let found: Awaited<ReturnType<typeof readCompany>>;
-      try {
-        found = await readCompany(symbol, stock?.data ?? null);
-      } catch (error) {
-        if (error instanceof FinnhubError) return { error: error.reason };
-        if (error instanceof YahooUnavailable) return { error: "europe" };
-        throw error;
-      }
-      if (!found) return { error: "unknown" };
-      const { company, lei } = found;
-      if (lei && stock?.data && !stock.data.lei) {
-        // Changes nothing for someone who is not an administrator.
-        const { error } = await supabase.from("universe").update({ lei }).eq("id", stock.data.id);
-        if (error) console.error("The LEI could not be saved", symbol, error);
-      }
       const { name, sector, figures, source } = company;
       const { scores, global } = scoreFigures(figures, sector, grid);
-      const comments = await writeComments(company, scores);
+      const [comments, recommendation] = await Promise.all([
+        // The same figures deserve the same words.
+        isRecent && saved.comments ? saved.comments : writeComments(company, scores),
+        safeRecommendation({ symbol, name, sector, figures, global }, userId),
+      ]);
       const { data: row, error } = await supabase
         .from("fundamental_reports")
         .insert({
@@ -142,19 +139,19 @@ export const getFundamentalReport = createServerFn({ method: "POST" })
           sector,
           source,
           figures,
-          scores: scores as unknown as NonNullable<Json>,
+          scores,
           global_score: global,
-          keep_until: new Date(
-            Date.now() + (company.temporary ? 1 : REUSE_DAYS) * DAY,
-          ).toISOString(),
+          figures_at: figuresAt,
+          keep_until: keptUntil,
+          recommendation: recommendation.card as unknown as Json,
           ...(comments && { comments }),
         })
-        .select("created_at, keep_until")
+        .select("*")
         .single();
       if (error) throw error;
-      const report = { symbol, name, sector, source, figures, scores, global, comments };
-      const dates = { date: row.created_at, keptUntil: row.keep_until };
-      return { report: { ...report, ...dates }, error: null };
+      const report = readReport(row);
+      if (!report) throw new Error("The analysis was saved in an unreadable form.");
+      return { report, created: recommendation, error: null };
     },
   );
 

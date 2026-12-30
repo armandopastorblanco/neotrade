@@ -40,6 +40,7 @@ export async function peopleToAlert(now: string): Promise<{ day: string; userIds
 export async function sendAlerts(
   userId: string,
   day: string,
+  { requested = false } = {},
 ): Promise<{ alerts: number; email: boolean; devices: number }> {
   const [
     row,
@@ -52,6 +53,7 @@ export async function sendAlerts(
     devices,
     portfolio,
     positions,
+    awaited,
   ] = await Promise.all([
     supabaseAdmin.from("settings").select("*").eq("user_id", userId).single(),
     supabaseAdmin.from("user_roles").select("role").eq("user_id", userId).eq("role", "admin"),
@@ -95,6 +97,11 @@ export async function sendAlerts(
       .select("sector, value_eur")
       .eq("user_id", userId)
       .limit(1000),
+    supabaseAdmin
+      .from("signal_alerts")
+      .select("symbol, exchange")
+      .eq("user_id", userId)
+      .limit(1000),
   ]);
   for (const { error } of [
     row,
@@ -107,6 +114,7 @@ export async function sendAlerts(
     devices,
     portfolio,
     positions,
+    awaited,
   ])
     if (error) throw error;
   if (!row.data) throw new Error("These settings no longer exist.");
@@ -151,6 +159,7 @@ export async function sendAlerts(
       ...w,
       asset_type: w.asset_type as AssetType,
     })),
+    awaited: requested ? (awaited.data ?? []) : [],
     trades: journal,
     capital,
     riskPercent: preferences.risk_percent,
