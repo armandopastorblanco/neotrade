@@ -17,7 +17,7 @@ import {
   marketAllows,
 } from "@/lib/scan/rules";
 import { SIGNAL_HORIZON, signalThesis } from "@/lib/scan/signal-text";
-import { fetchDailyBars } from "@/lib/scan/twelve-data.server";
+import { fetchDailyBars } from "@/lib/scan/daily-bars.server";
 import { sectorOf } from "@/lib/sectors";
 import type { Direction } from "@/lib/trading";
 import { YahooUnavailable } from "@/lib/yahoo.server";
