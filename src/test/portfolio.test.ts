@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { computeBook, pastWeeks, pricesFit, saleStats, valueBook } from "@/lib/portfolio/compute";
 import { MissingColumns, parseMovements, readAmount, readRate } from "@/lib/portfolio/parse";
-import { importedJournal, journalStats, uniqueImported } from "@/lib/portfolio/journal";
+import { importedJournal, journalStats, uniqueImported, latentGain } from "@/lib/portfolio/journal";
 
 const HEADER = "Date,Ticker,Type,Quantity,Price per share,Total Amount,Currency,FX Rate";
 const parse = (...lines: string[]) => parseMovements([HEADER, ...lines].join("\n"));
@@ -10,6 +10,11 @@ const book = (...lines: string[]) => computeBook(parse(...lines).movements);
 const D = (day: string) => `2024-${day}T10:00:00.123Z`;
 
 describe("Journal depuis le Sheet", () => {
+  it("additionne les gains latents en EUR et refuse un total incomplet", () => {
+    expect(latentGain([{ gainEur: 120 }, { gainEur: -50 }])).toBe(70);
+    expect(latentGain([{ gainEur: 120 }, { gainEur: null }])).toBeNull();
+    expect(latentGain([])).toBe(0);
+  });
   const movements = () =>
     parse(
       `${D("01-01")},X,BUY - MARKET,10,USD 10,USD 101,USD,1.1`,

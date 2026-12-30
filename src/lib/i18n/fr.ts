@@ -190,6 +190,14 @@ export const fr = {
     failed: "L'ajout a échoué. Réessayez.",
   },
   journal: {
+    realizedTotal: "Gain total réalisé",
+    realizedNote: "Somme nette des résultats des ventes, hors dividendes.",
+    latentTotal: "Gain latent",
+    latentNote: "Positions du portefeuille aux derniers cours disponibles.",
+    latentMissing: "Indisponible : un cours de position ouverte manque.",
+    profitFactor: "Ratio gains / pertes réalisés",
+    profitFactorNote: "Total des gains ÷ total des pertes en valeur absolue.",
+    noRealizedLoss: "Aucune vente perdante : ratio infini.",
     sheetHelp:
       "Vos ventes et positions ouvertes du Google Sheet apparaissent ici en lecture seule. Les résultats des ventes utilisent le prix de revient moyen pondéré, frais inclus. Les statistiques sont en EUR ; les ventes en USD sont converties au taux de leur date.",
     sheetSource: "Google Sheet · Revolut · Lecture seule",

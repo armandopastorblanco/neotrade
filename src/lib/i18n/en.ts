@@ -173,6 +173,14 @@ export const en: Messages = {
     failed: "It could not be added. Try again.",
   },
   journal: {
+    realizedTotal: "Total realized gain",
+    realizedNote: "Net sum of sale results, excluding dividends.",
+    latentTotal: "Unrealized gain",
+    latentNote: "Portfolio positions at the latest available prices.",
+    latentMissing: "Unavailable: an open position is missing a price.",
+    profitFactor: "Realized profit factor",
+    profitFactorNote: "Total gains ÷ absolute total losses.",
+    noRealizedLoss: "No losing sales: infinite ratio.",
     sheetHelp:
       "Your Google Sheet sales and open positions appear here read-only. Sale results use weighted-average cost, including fees. Statistics are in EUR; USD sales use their historical exchange rate.",
     sheetSource: "Google Sheet · Revolut · Read-only",

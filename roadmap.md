@@ -61,6 +61,8 @@
 
 ## Portefeuille Revolut (Google Sheet, lecture seule)
 
+- [x] Synthèse du Journal : gain réalisé, gain latent et ratio gains / pertes réalisés, tests et vérification.
+
 - [x] Journal : ventes et positions du Sheet en lecture seule, statistiques cohérentes et vérification avec le compte du propriétaire.
 
 - [x] Lecture du Sheet, types de mouvements, contrôles, doublons, rapport d'import

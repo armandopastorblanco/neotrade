@@ -1,4 +1,10 @@
-import { computeBook, titleKey, type Movement, type Title } from "@/lib/portfolio/compute";
+import {
+  computeBook,
+  titleKey,
+  type Movement,
+  type Title,
+  type ValuedPosition,
+} from "@/lib/portfolio/compute";
 import { computeStats, tradePnl, type TradeLike } from "@/lib/trading";
 
 export interface ImportedTrade extends TradeLike {
@@ -10,6 +16,13 @@ export interface ImportedTrade extends TradeLike {
 }
 
 type Mapping = Title & { symbol: string | null; name: string | null };
+
+/** Never present a partial valuation as the total latent gain. */
+export function latentGain(positions: Pick<ValuedPosition, "gainEur">[]): number | null {
+  return positions.some((p) => p.gainEur === null)
+    ? null
+    : positions.reduce((sum, p) => sum + (p.gainEur ?? 0), 0);
+}
 
 /** Read the existing import, never copy its sales into the editable trades table. */
 export function importedJournal(movements: Movement[], mappings: Mapping[]): ImportedTrade[] {

@@ -34,6 +34,23 @@ function trade(over: Partial<TradeLike>): TradeLike {
 const closed = (exit: number, day: string) =>
   trade({ exit_price: exit, closed_on: `2026-02-${day}` });
 
+describe("ratio gains / pertes réalisés", () => {
+  it("divise les gains cumulés par les pertes absolues, sans les positions ouvertes", () => {
+    const stats = computeStats(
+      [closed(120, "01"), closed(110, "02"), closed(90, "03"), trade({})],
+      0,
+    );
+    expect(stats.realized).toBe(200);
+    expect(stats.profitFactor).toBe(3);
+  });
+  it("distingue aucune vente, aucune perte et aucune vente gagnante", () => {
+    expect(computeStats([], 0).profitFactor).toBeNull();
+    expect(computeStats([closed(110, "01")], 0).profitFactor).toBe(Infinity);
+    expect(computeStats([closed(90, "01")], 0).profitFactor).toBe(0);
+    expect(computeStats([closed(100, "01")], 0).profitFactor).toBeNull();
+  });
+});
+
 describe("calculateur", () => {
   it("taille = capital × risque ÷ distance au stop", () => {
     const r = positionSize({

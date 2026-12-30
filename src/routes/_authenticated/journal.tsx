@@ -40,10 +40,12 @@ import { pageMeta } from "@/lib/page-meta";
 import { capitalOf, computeStats, tradePnl } from "@/lib/trading";
 import {
   importedJournal,
+  latentGain,
   journalStats,
   uniqueImported,
   type ImportedTrade,
 } from "@/lib/portfolio/journal";
+import { computeBook, titleKey, valueBook } from "@/lib/portfolio/compute";
 
 export const Route = createFileRoute("/_authenticated/journal")({
   head: () => pageMeta("journal"),
@@ -93,6 +95,21 @@ function JournalPage() {
     : computeStats(trades, capitalOf(trades, settings.capital, held.totalEur !== null).start);
   const money = (value: number, signed = false) =>
     formatMoney(value, hasImport ? "EUR" : settings.currency, signed);
+  const byKey = new Map(portfolio.mappings.map((row) => [titleKey(row), row]));
+  const latent = hasImport
+    ? latentGain(
+        valueBook(
+          computeBook(portfolio.movements),
+          (title) => {
+            const row = byKey.get(titleKey(title));
+            return row?.symbol ? row.last_price : null;
+          },
+          portfolio.sync?.usd_rate ?? 1,
+        ).positions,
+      )
+    : stats.openCount === 0
+      ? 0
+      : null;
 
   const remove = useMutation({
     mutationFn: deleteTrade,
@@ -123,6 +140,41 @@ function JournalPage() {
       )}
 
       <section aria-label={m.journal.stats} className="mb-8">
+        <dl className="mb-3 grid gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-3">
+          <Stat
+            label={m.journal.realizedTotal}
+            value={money(stats.realized, true)}
+            tone={stats.realized > 0 ? "text-gain" : stats.realized < 0 ? "text-loss" : ""}
+            note={m.journal.realizedNote}
+          />
+          <Stat
+            label={m.journal.latentTotal}
+            value={latent === null ? "–" : money(latent, true)}
+            tone={
+              latent !== null && latent > 0
+                ? "text-gain"
+                : latent !== null && latent < 0
+                  ? "text-loss"
+                  : ""
+            }
+            note={latent === null ? m.journal.latentMissing : m.journal.latentNote}
+          />
+          <Stat
+            label={m.journal.profitFactor}
+            value={
+              stats.profitFactor === null
+                ? "–"
+                : Number.isFinite(stats.profitFactor)
+                  ? formatNumber(stats.profitFactor, 2)
+                  : "∞"
+            }
+            note={
+              stats.profitFactor === Infinity
+                ? m.journal.noRealizedLoss
+                : m.journal.profitFactorNote
+            }
+          />
+        </dl>
         <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border lg:grid-cols-4">
           <Stat
             label={m.journal.winRate}
