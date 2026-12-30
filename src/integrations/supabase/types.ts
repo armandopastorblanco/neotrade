@@ -255,6 +255,184 @@ export type Database = {
           },
         ]
       }
+      portfolio_movements: {
+        Row: {
+          amount: number | null
+          created_at: string
+          currency: string | null
+          fingerprint: string
+          fx_rate: number | null
+          id: string
+          issues: string[]
+          kind: string
+          occurred_at: string | null
+          price: number | null
+          quantity: number | null
+          raw: string
+          ticker: string | null
+          type: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          created_at?: string
+          currency?: string | null
+          fingerprint: string
+          fx_rate?: number | null
+          id?: string
+          issues?: string[]
+          kind: string
+          occurred_at?: string | null
+          price?: number | null
+          quantity?: number | null
+          raw: string
+          ticker?: string | null
+          type: string
+          user_id?: string
+        }
+        Update: {
+          amount?: number | null
+          created_at?: string
+          currency?: string | null
+          fingerprint?: string
+          fx_rate?: number | null
+          id?: string
+          issues?: string[]
+          kind?: string
+          occurred_at?: string | null
+          price?: number | null
+          quantity?: number | null
+          raw?: string
+          ticker?: string | null
+          type?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      portfolio_positions: {
+        Row: {
+          average_cost: number
+          cost: number
+          currency: string
+          last_price: number | null
+          name: string | null
+          opened_on: string
+          quantity: number
+          sector: string | null
+          symbol: string | null
+          ticker: string
+          updated_at: string
+          user_id: string
+          value_eur: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          average_cost: number
+          cost: number
+          currency: string
+          last_price?: number | null
+          name?: string | null
+          opened_on: string
+          quantity: number
+          sector?: string | null
+          symbol?: string | null
+          ticker: string
+          updated_at?: string
+          user_id?: string
+          value_eur?: number | null
+        }
+        Update: {
+          average_cost?: number
+          cost?: number
+          currency?: string
+          last_price?: number | null
+          name?: string | null
+          opened_on?: string
+          quantity?: number
+          sector?: string | null
+          symbol?: string | null
+          ticker?: string
+          updated_at?: string
+          user_id?: string
+          value_eur?: number | null
+        }
+        Relationships: []
+      }
+      portfolio_snapshots: {
+        Row: {
+          net_deposits_eur: number
+          rebuilt: boolean
+          updated_at: string
+          user_id: string
+          value_eur: number | null
+          week_on: string
+        }
+        ComputedFields: never
+        Insert: {
+          net_deposits_eur: number
+          rebuilt?: boolean
+          updated_at?: string
+          user_id?: string
+          value_eur?: number | null
+          week_on: string
+        }
+        Update: {
+          net_deposits_eur?: number
+          rebuilt?: boolean
+          updated_at?: string
+          user_id?: string
+          value_eur?: number | null
+          week_on?: string
+        }
+        Relationships: []
+      }
+      portfolio_sync: {
+        Row: {
+          analysis: Json | null
+          analysis_at: string | null
+          attempted_at: string
+          error: string | null
+          error_detail: string | null
+          report: Json | null
+          synced_at: string | null
+          total_eur: number | null
+          usd_closes: NonNullable<Json>
+          usd_rate: number | null
+          user_id: string
+          valued_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          analysis?: Json | null
+          analysis_at?: string | null
+          attempted_at?: string
+          error?: string | null
+          error_detail?: string | null
+          report?: Json | null
+          synced_at?: string | null
+          total_eur?: number | null
+          usd_closes?: NonNullable<Json>
+          usd_rate?: number | null
+          user_id?: string
+          valued_at?: string | null
+        }
+        Update: {
+          analysis?: Json | null
+          analysis_at?: string | null
+          attempted_at?: string
+          error?: string | null
+          error_detail?: string | null
+          report?: Json | null
+          synced_at?: string | null
+          total_eur?: number | null
+          usd_closes?: NonNullable<Json>
+          usd_rate?: number | null
+          user_id?: string
+          valued_at?: string | null
+        }
+        Relationships: []
+      }
       push_keys: {
         Row: {
           created_at: string
@@ -497,6 +675,49 @@ export type Database = {
           old_value?: Json | null
           user_id?: string
           version?: number
+        }
+        Relationships: []
+      }
+      ticker_mapping: {
+        Row: {
+          closes: NonNullable<Json>
+          created_at: string
+          currency: string
+          last_price: number | null
+          name: string | null
+          priced_at: string | null
+          sector: string | null
+          symbol: string | null
+          ticker: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          closes?: NonNullable<Json>
+          created_at?: string
+          currency: string
+          last_price?: number | null
+          name?: string | null
+          priced_at?: string | null
+          sector?: string | null
+          symbol?: string | null
+          ticker: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          closes?: NonNullable<Json>
+          created_at?: string
+          currency?: string
+          last_price?: number | null
+          name?: string | null
+          priced_at?: string | null
+          sector?: string | null
+          symbol?: string | null
+          ticker?: string
+          updated_at?: string
+          user_id?: string
         }
         Relationships: []
       }

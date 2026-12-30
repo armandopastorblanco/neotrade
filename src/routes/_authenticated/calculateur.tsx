@@ -6,18 +6,19 @@ import { z } from "zod";
 import { Choice, NumberField } from "@/components/fields";
 import { PageHeader } from "@/components/page-header";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/route-states";
-import { exchangeRateQuery, sectorsQuery, settingsQuery, tradesQuery } from "@/lib/data";
+import {
+  exchangeRateQuery,
+  holdingsQuery,
+  limitHoldings,
+  sectorsQuery,
+  settingsQuery,
+  tradesQuery,
+} from "@/lib/data";
 import { useNumberText } from "@/hooks/use-number-text";
 import { formatMoney, formatNumber, formatPercent } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { pageMeta } from "@/lib/page-meta";
-import {
-  computeStats,
-  CURRENCIES,
-  parseDecimal,
-  positionSize,
-  sectorExposure,
-} from "@/lib/trading";
+import { capitalOf, CURRENCIES, parseDecimal, positionSize, sectorShares } from "@/lib/trading";
 
 export const Route = createFileRoute("/_authenticated/calculateur")({
   validateSearch: z.object({
@@ -34,6 +35,7 @@ export const Route = createFileRoute("/_authenticated/calculateur")({
       queryClient.ensureQueryData(settingsQuery),
       queryClient.ensureQueryData(tradesQuery),
       queryClient.ensureQueryData(sectorsQuery),
+      queryClient.ensureQueryData(holdingsQuery),
     ]);
     const prices = priceCurrency(devise, settings.currency);
     await queryClient.ensureQueryData(exchangeRateQuery(settings.currency, prices));
@@ -52,16 +54,15 @@ const UNITS = ["whole", "fractional"] as const;
 
 function CalculatorPage() {
   const { m, lang } = useI18n();
-  const [{ data: settings }, { data: trades }, { data: sectors }] = useSuspenseQueries({
-    queries: [settingsQuery, tradesQuery, sectorsQuery],
-  });
+  const [{ data: settings }, { data: trades }, { data: sectors }, { data: held }] =
+    useSuspenseQueries({ queries: [settingsQuery, tradesQuery, sectorsQuery, holdingsQuery] });
   const search = Route.useSearch();
   const prices = priceCurrency(search.devise, settings.currency);
   const foreign = prices !== settings.currency;
   const { data: dailyRate } = useSuspenseQuery(exchangeRateQuery(settings.currency, prices));
   const currentCapital = Math.max(
     0,
-    settings.capital + computeStats(trades, settings.capital).realized,
+    capitalOf(trades, settings.capital, held.totalEur !== null).now,
   );
   const [capital, setCapital] = useNumberText(
     settings.capital > 0 ? Math.round(currentCapital * 100) / 100 : null,
@@ -99,11 +100,12 @@ function CalculatorPage() {
       });
   const money = (value: number) => formatMoney(value, settings.currency);
 
-  const openCount = trades.filter((t) => t.exit_price === null).length;
+  const holdings = limitHoldings(held, trades, sectors, values.capital ?? 0);
+  const openCount = holdings.length;
   const sector = search.actif ? sectors[search.actif] : undefined;
   const sectorShare =
     sector && result && values.capital
-      ? ((result.value + (sectorExposure(trades, sectors).get(sector) ?? 0)) / values.capital) * 100
+      ? (result.value / values.capital) * 100 + (sectorShares(holdings).get(sector) ?? 0)
       : 0;
 
   return (

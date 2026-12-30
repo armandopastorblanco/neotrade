@@ -11,7 +11,10 @@ import { RouteError, RouteNotFound, RoutePending } from "@/components/route-stat
 import { Button } from "@/components/ui/button";
 import { alertText } from "@/lib/alert-text";
 import {
+  holdingsQuery,
+  limitHoldings,
   opportunitiesQuery,
+  portfolioQuery,
   sectorsQuery,
   settingsQuery,
   tradesQuery,
@@ -29,6 +32,7 @@ import {
 import { getLocale, useI18n } from "@/lib/i18n";
 import { pageMeta } from "@/lib/page-meta";
 import {
+  capitalOf,
   computeAlerts,
   computeStats,
   limitAlerts,
@@ -46,6 +50,8 @@ export const Route = createFileRoute("/_authenticated/tableau-de-bord")({
       queryClient.ensureQueryData(tradesQuery),
       queryClient.ensureQueryData(settingsQuery),
       queryClient.ensureQueryData(sectorsQuery),
+      queryClient.ensureQueryData(holdingsQuery),
+      queryClient.ensureQueryData(portfolioQuery),
     ]),
   component: DashboardPage,
   pendingComponent: RoutePending,
@@ -70,14 +76,30 @@ function DashboardPage() {
     { data: trades },
     { data: settings },
     { data: sectors },
+    { data: held },
+    { data: portfolio },
   ] = useSuspenseQueries({
-    queries: [opportunitiesQuery, watchlistQuery, tradesQuery, settingsQuery, sectorsQuery],
+    queries: [
+      opportunitiesQuery,
+      watchlistQuery,
+      tradesQuery,
+      settingsQuery,
+      sectorsQuery,
+      holdingsQuery,
+      portfolioQuery,
+    ],
   });
 
+  const real = held.totalEur !== null;
   const stats = computeStats(trades, settings.capital);
-  const capital = settings.capital + stats.realized;
+  const capital = capitalOf(trades, settings.capital, real).now;
   const open = trades.filter((t) => t.exit_price === null);
-  const exposure = open.reduce((sum, t) => sum + t.entry_price * t.size, 0);
+  const exposure = real
+    ? held.stocks.reduce((sum, s) => sum + (s.valueEur ?? 0), 0)
+    : open.reduce((sum, t) => sum + t.entry_price * t.size, 0);
+  const weeks = portfolio.snapshots.flatMap((s) => s.value_eur ?? []);
+  const lastWeek = portfolio.snapshots.findLast((s) => s.value_eur !== null);
+  const gain = lastWeek?.value_eur ? lastWeek.value_eur - lastWeek.net_deposits_eur : 0;
   const risk = open.reduce((sum, t) => sum + (openRisk(t) ?? 0), 0);
   const withoutStop = open.filter((t) => openRisk(t) === null).length;
   const money = (value: number, signed = false) => formatMoney(value, settings.currency, signed);
@@ -91,7 +113,7 @@ function DashboardPage() {
     riskPercent: settings.risk_percent,
     maxPositions: settings.max_open_positions,
     maxSectorPercent: settings.max_sector_percent,
-    sectors,
+    holdings: limitHoldings(held, trades, sectors, capital),
   });
   const limits = { max: settings.max_daily_alerts, hour: settings.notification_hour };
   const alerts = alertsOn ? limitAlerts(all, limits, parisNow()).slice(0, 10) : [];
@@ -118,10 +140,38 @@ function DashboardPage() {
           aria-labelledby="portefeuille"
           className="rounded-xl border bg-card p-4 md:p-6 lg:col-span-2"
         >
-          <h2 id="portefeuille" className="text-sm font-medium text-muted-foreground">
-            {m.dashboard.capital}
-          </h2>
-          {settings.capital > 0 ? (
+          <div className="flex items-start justify-between gap-4">
+            <h2 id="portefeuille" className="text-sm font-medium text-muted-foreground">
+              {real ? m.portfolio.total : m.dashboard.capital}
+            </h2>
+            {held.syncedAt && (
+              <Link
+                to="/portefeuille"
+                className="-my-2 inline-flex shrink-0 items-center gap-1 py-2 text-sm font-medium text-primary underline-offset-4 hover:underline"
+              >
+                {m.nav.portfolio}
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
+            )}
+          </div>
+          {real ? (
+            <div className="grid gap-5 lg:grid-cols-2 lg:items-end lg:gap-10">
+              <div>
+                <p className="mt-1 text-4xl font-bold tracking-tight tabular-nums md:text-5xl">
+                  {money(held.totalEur ?? 0)}
+                </p>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  <span
+                    className={`font-semibold tabular-nums ${gain < 0 ? "text-loss" : "text-gain"}`}
+                  >
+                    {money(gain, true)}
+                  </span>{" "}
+                  {m.portfolio.overDeposits}
+                </p>
+              </div>
+              {weeks.length > 1 && <EquityCurve points={weeks} label={m.portfolio.chart.label} />}
+            </div>
+          ) : settings.capital > 0 ? (
             <div className="grid gap-5 lg:grid-cols-2 lg:items-end lg:gap-10">
               <div>
                 <p className="mt-1 text-4xl font-bold tracking-tight tabular-nums md:text-5xl">
@@ -154,8 +204,12 @@ function DashboardPage() {
             </div>
           )}
           <dl className="mt-6 grid grid-cols-3 gap-3 border-t pt-4">
-            <Figure label={m.dashboard.openPositions}>{open.length}</Figure>
-            <Figure label={m.dashboard.invested}>{money(exposure)}</Figure>
+            <Figure label={m.dashboard.openPositions}>
+              {held.syncedAt ? held.stocks.length : open.length}
+            </Figure>
+            <Figure label={real ? m.portfolio.invested : m.dashboard.invested}>
+              {money(exposure)}
+            </Figure>
             <Figure label={m.dashboard.openRisk}>
               {(withoutStop < open.length || open.length === 0) && <>{money(risk)} </>}
               {withoutStop > 0 && (
@@ -195,7 +249,14 @@ function DashboardPage() {
                 return (
                   <li key={alert.id}>
                     <Link
-                      to={alert.kind === "opportunite" ? "/opportunites" : "/journal"}
+                      to={
+                        alert.kind === "opportunite"
+                          ? "/opportunites"
+                          : held.syncedAt &&
+                              (alert.kind === "positions" || alert.kind === "secteur")
+                            ? "/portefeuille"
+                            : "/journal"
+                      }
                       {...(alert.kind === "opportunite" && {
                         search: { marche: marketOf(opportunities, alert.opportunityId) },
                       })}

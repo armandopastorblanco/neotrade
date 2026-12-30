@@ -1,4 +1,4 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useSuspenseQueries } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 
@@ -7,14 +7,18 @@ import { OpportunityCard } from "@/components/opportunity-card";
 import { PageHeader } from "@/components/page-header";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/route-states";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { opportunitiesQuery } from "@/lib/data";
+import { holdingsQuery, isHeld, opportunitiesQuery } from "@/lib/data";
 import { useI18n } from "@/lib/i18n";
 import { pageMeta } from "@/lib/page-meta";
 
 export const Route = createFileRoute("/_authenticated/opportunites")({
   validateSearch: z.object({ marche: z.string().default("bourse").catch("bourse") }),
   head: () => pageMeta("opportunities"),
-  loader: ({ context }) => context.queryClient.ensureQueryData(opportunitiesQuery),
+  loader: ({ context: { queryClient } }) =>
+    Promise.all([
+      queryClient.ensureQueryData(opportunitiesQuery),
+      queryClient.ensureQueryData(holdingsQuery),
+    ]),
   component: OpportunitiesPage,
   pendingComponent: RoutePending,
   errorComponent: RouteError,
@@ -28,7 +32,9 @@ const MARKETS = [
 
 function OpportunitiesPage() {
   const { m } = useI18n();
-  const { data } = useSuspenseQuery(opportunitiesQuery);
+  const [{ data }, { data: holdings }] = useSuspenseQueries({
+    queries: [opportunitiesQuery, holdingsQuery],
+  });
   const { marche } = Route.useSearch();
   const navigate = Route.useNavigate();
 
@@ -64,7 +70,15 @@ function OpportunitiesPage() {
               {list.length > 0 ? (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   {list.map((o) => (
-                    <OpportunityCard key={o.id} opportunity={o} />
+                    <OpportunityCard
+                      key={o.id}
+                      opportunity={o}
+                      held={
+                        o.direction === "achat" &&
+                        o.asset_type !== "crypto" &&
+                        isHeld(o, holdings.stocks)
+                      }
+                    />
                   ))}
                 </div>
               ) : (

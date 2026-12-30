@@ -5,9 +5,23 @@ import type { Json, Tables, TablesInsert } from "@/integrations/supabase/types";
 import { readExchangeRate } from "@/lib/exchange-rate";
 import { getLang, isLang, isLangPending, markLangPending, setLang, type Lang } from "@/lib/i18n";
 import { changedFields, readPreferences, type Preferences } from "@/lib/preferences";
+import { isSameCompany } from "@/lib/company-name";
+import { finnhubSymbol } from "@/lib/finnhub-symbol";
+import { titleKey, type Movement } from "@/lib/portfolio/compute";
+import { analysisSchema, syncReportSchema } from "@/lib/portfolio/report";
+import { ratingOf } from "@/lib/scan/evaluate";
 import type { CloseReason } from "@/lib/scan/indicators";
+import { readFacts } from "@/lib/scan/market-data";
 import { sectorOf, type Sector } from "@/lib/sectors";
-import type { AssetType, Direction, Emotion, OpportunityStatus, SignalType } from "@/lib/trading";
+import {
+  journalHoldings,
+  type AssetType,
+  type Direction,
+  type Emotion,
+  type Holding,
+  type OpportunityStatus,
+  type SignalType,
+} from "@/lib/trading";
 
 // The database checks these columns, so the narrower types hold for every row read here.
 export type Opportunity = Omit<
@@ -248,6 +262,186 @@ export async function removeUniverseStock(id: string) {
   const { error } = await supabase.from("universe").delete().eq("id", id);
   if (error) throw error;
 }
+
+export type PortfolioMovement = Movement & { id: string; type: string; raw: string };
+export type TickerMapping = Omit<Tables<"ticker_mapping">, "user_id" | "closes" | "sector"> & {
+  sector: Sector | null;
+};
+
+/** Everything the portfolio page shows. The server alone writes these tables. */
+export const portfolioQuery = queryOptions({
+  queryKey: ["portfolio"],
+  queryFn: async () => {
+    const [sync, mappings, snapshots] = await Promise.all([
+      supabase
+        .from("portfolio_sync")
+        .select(
+          "attempted_at, synced_at, error, error_detail, report, usd_rate, valued_at, analysis, analysis_at",
+        )
+        .maybeSingle(),
+      supabase
+        .from("ticker_mapping")
+        .select(
+          "ticker, currency, symbol, name, sector, last_price, priced_at, created_at, updated_at",
+        )
+        .order("ticker")
+        .order("currency")
+        .limit(1000),
+      supabase
+        .from("portfolio_snapshots")
+        .select("week_on, value_eur, net_deposits_eur, rebuilt")
+        // Newest first, so that a very long history only loses its oldest weeks.
+        .order("week_on", { ascending: false })
+        .limit(1000),
+    ]);
+    if (sync.error) throw sync.error;
+    if (mappings.error) throw mappings.error;
+    if (snapshots.error) throw snapshots.error;
+    const movements: PortfolioMovement[] = [];
+    for (;;) {
+      const { data, error } = await supabase
+        .from("portfolio_movements")
+        .select(
+          "id, occurred_at, ticker, type, kind, quantity, amount, currency, fx_rate, issues, raw",
+        )
+        .order("occurred_at")
+        .order("id")
+        .range(movements.length, movements.length + 999);
+      if (error) throw error;
+      if (data.length === 0) break;
+      movements.push(...(data as PortfolioMovement[]));
+    }
+    return {
+      sync: sync.data && {
+        ...sync.data,
+        report: syncReportSchema.safeParse(sync.data.report).data ?? null,
+        analysis: analysisSchema.safeParse(sync.data.analysis).data ?? null,
+      },
+      mappings: mappings.data as TickerMapping[],
+      snapshots: snapshots.data.reverse(),
+      movements,
+    };
+  },
+});
+
+export interface HeldStock {
+  ticker: string;
+  symbol: string | null;
+  name: string | null;
+  sector: Sector | null;
+  valueEur: number | null;
+}
+
+/** What the other pages need to know about the portfolio. */
+export const holdingsQuery = queryOptions({
+  queryKey: ["holdings"],
+  queryFn: async () => {
+    const [sync, positions] = await Promise.all([
+      supabase.from("portfolio_sync").select("synced_at, total_eur").maybeSingle(),
+      supabase
+        .from("portfolio_positions")
+        .select("ticker, symbol, name, sector, value_eur")
+        .order("ticker")
+        .order("currency")
+        .limit(1000),
+    ]);
+    if (sync.error) throw sync.error;
+    if (positions.error) throw positions.error;
+    return {
+      /** Null while nothing has been imported: the journal then stands for the portfolio. */
+      syncedAt: sync.data?.synced_at ?? null,
+      /** Last complete value. The capital of the settings follows it. */
+      totalEur: sync.data?.total_eur ?? null,
+      stocks: positions.data.map((p): HeldStock => ({
+        ticker: p.ticker,
+        symbol: p.symbol,
+        name: p.name,
+        sector: p.sector as Sector | null,
+        valueEur: p.value_eur,
+      })),
+    };
+  },
+});
+export type Holdings = Awaited<ReturnType<NonNullable<typeof holdingsQuery.queryFn>>>;
+
+/** The positions the limits apply to: the real ones, or the journal's without a portfolio. */
+export function limitHoldings(
+  { syncedAt, totalEur, stocks }: Pick<Holdings, "syncedAt" | "totalEur" | "stocks">,
+  trades: Trade[],
+  sectors: Record<string, Sector>,
+  capital: number,
+): Holding[] {
+  if (!syncedAt) return journalHoldings(trades, sectors, capital);
+  return stocks.map((s) => ({
+    sector: s.sector,
+    share: totalEur && s.valueEur !== null ? (s.valueEur / totalEur) * 100 : null,
+    date: syncedAt.slice(0, 10),
+  }));
+}
+
+/** Whether a stock is one of those held, on any market. */
+export const isHeld = (
+  stock: { symbol: string; name: string; exchange: string | null },
+  held: Pick<HeldStock, "symbol" | "name">[],
+) =>
+  held.some(
+    (h) =>
+      h.symbol === finnhubSymbol(stock.symbol, stock.exchange) ||
+      (h.name !== null && isSameCompany(h.name, stock.name)),
+  );
+
+/** Star rating of each held stock that has one, by title: latest report first, then the scan. */
+export const holdingRatingsQuery = queryOptions({
+  queryKey: ["holding-ratings"],
+  queryFn: async (): Promise<Record<string, { stars: number; symbol: string }>> => {
+    const [positions, reports, universe, facts, settings] = await Promise.all([
+      supabase.from("portfolio_positions").select("ticker, currency, symbol, name").limit(1000),
+      supabase
+        .from("fundamental_reports")
+        .select("symbol, name, global_score")
+        .not("global_score", "is", null)
+        .order("created_at", { ascending: false })
+        .limit(1000),
+      supabase.from("universe").select("symbol, name, exchange, asset_type").limit(1000),
+      supabase
+        .from("market_data")
+        .select("symbol, exchange, industry, market_cap, figures")
+        .not("figures", "is", null)
+        .limit(1000),
+      supabase.from("settings").select("*").maybeSingle(),
+    ]);
+    for (const { error } of [positions, reports, universe, facts, settings]) if (error) throw error;
+    const preferences = settings.data && readPreferences(settings.data);
+    const ratings: Record<string, { stars: number; symbol: string }> = {};
+    for (const p of positions.data ?? []) {
+      if (!p.symbol) continue;
+      const report = reports.data?.find(
+        (r) => r.symbol === p.symbol || (p.name !== null && isSameCompany(r.name, p.name)),
+      );
+      if (report && report.global_score !== null) {
+        ratings[titleKey(p)] = { stars: report.global_score, symbol: report.symbol };
+        continue;
+      }
+      const stock = universe.data?.find((s) => isHeld(s, [p]));
+      const data =
+        stock &&
+        facts.data?.find((d) => d.symbol === stock.symbol && d.exchange === stock.exchange);
+      const stars =
+        stock && data && preferences ? ratingOf(readFacts(stock, data), preferences) : null;
+      if (stock && stars !== null)
+        ratings[titleKey(p)] = { stars, symbol: finnhubSymbol(stock.symbol, stock.exchange) };
+    }
+    return ratings;
+  },
+});
+
+/** After a sync or an association, every page that uses the portfolio reads it again. */
+export const refreshPortfolio = (queryClient: QueryClient) =>
+  Promise.all(
+    [portfolioQuery, holdingsQuery, holdingRatingsQuery, settingsQuery].map(({ queryKey }) =>
+      queryClient.invalidateQueries({ queryKey }),
+    ),
+  );
 
 /** The calculator asks for the rate when this one is null. */
 export const exchangeRateQuery = (from: string, to: string) =>

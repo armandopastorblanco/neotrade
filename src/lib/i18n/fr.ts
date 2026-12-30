@@ -1,5 +1,6 @@
 import type { Criterion, NotRated, ReportFailure } from "@/lib/fundamentals";
 import type { Channel, Profile } from "@/lib/preferences";
+import type { SheetFailure } from "@/lib/portfolio/report";
 import type { Sector } from "@/lib/sectors";
 import type { AssetType, Direction, Emotion, OpportunityStatus, SignalType } from "@/lib/trading";
 
@@ -30,6 +31,10 @@ export const fr = {
     languageNotSaved: "La langue n'a pas été enregistrée dans votre compte.",
   },
   meta: {
+    portfolio: {
+      title: "Portefeuille",
+      description: "Valeur, positions, plus-values et dividendes de votre portefeuille.",
+    },
     home: {
       title: "Suivi de trading",
       description:
@@ -75,6 +80,7 @@ export const fr = {
     main: "Navigation principale",
     brandHome: "NeoTrade, accueil",
     dashboard: "Tableau de bord",
+    portfolio: "Portefeuille",
     opportunities: "Opportunités",
     watchlist: "Watchlist",
     journal: "Journal",
@@ -137,6 +143,7 @@ export const fr = {
     digest: (n: number) => (n > 1 ? `${n} alertes aujourd'hui` : "1 alerte aujourd'hui"),
   },
   opportunities: {
+    held: "Déjà en portefeuille",
     demo: "Exemples fictifs : ces prix et ces thèses ne sont pas des conseils d'investissement.",
     stocks: "Bourse",
     crypto: "Crypto",
@@ -265,6 +272,8 @@ export const fr = {
     empty: "Remplissez le capital, le risque, l'entrée et le stop pour obtenir la taille.",
   },
   settings: {
+    capitalNow: "Capital actuel",
+    capitalFromPortfolio: "La valeur de votre portefeuille, mise à jour à chaque synchronisation.",
     capital: "Capital de départ",
     capitalHint: "Le montant avant votre premier trade noté dans le journal.",
     capitalError: "Indiquez un montant valide, ou laissez vide.",
@@ -514,6 +523,183 @@ export const fr = {
       order: "Les seuils doivent aller du plus exigeant au moins exigeant.",
       badWeight: "Indiquez un poids entre 0 et 10.",
       noWeight: "Donnez un poids à au moins 3 critères.",
+    },
+  },
+  portfolio: {
+    total: "Valeur du portefeuille",
+    partial: "Valeur partielle",
+    invested: "Valeur des positions",
+    overDeposits: "par rapport aux dépôts nets",
+    sync: "Synchroniser maintenant",
+    syncing: "Synchronisation…",
+    lastSync: (date: string) => `Dernière synchronisation : ${date}`,
+    schedule: "Chaque lundi à 7h, heure de Paris.",
+    synced: "Portefeuille synchronisé",
+    syncFailed: "La synchronisation n'a pas abouti. Réessayez dans un instant.",
+    emptyTitle: "Aucun mouvement importé",
+    emptyText:
+      "Lancez la première synchronisation pour importer vos mouvements Revolut. Le Google Sheet est seulement lu, jamais modifié. Comptez une minute environ.",
+    emptyReadOnly: "Seul le propriétaire du Google Sheet peut importer un portefeuille.",
+    failures: {
+      secret: "L'adresse du Google Sheet n'est pas enregistrée.",
+      access:
+        "Google demande une connexion : le Sheet n'est plus partagé. Rétablissez le partage « Tous les utilisateurs disposant du lien, lecteur ».",
+      columns: "Une colonne manque dans le Google Sheet.",
+      empty: "Le Google Sheet ne contient aucun mouvement.",
+      unavailable: "Google n'a pas répondu. Réessayez dans quelques minutes.",
+      owner: "Seul le propriétaire du Google Sheet peut le synchroniser.",
+    } as Record<SheetFailure | "owner", string>,
+    missingColumns: (names: string) => `Colonne absente : ${names}.`,
+    kept: (date: string) => `Vos dernières données, du ${date}, restent affichées.`,
+    associateNotice: (n: number) =>
+      n > 1
+        ? `${n} positions n'ont pas encore de cours. Associez-les pour obtenir la valeur totale, le gain et les poids.`
+        : "1 position n'a pas encore de cours. Associez-la pour obtenir la valeur totale, le gain et les poids.",
+    associateNow: "Associer les titres",
+    netDeposits: "Dépôts nets",
+    totalGain: "Gain total",
+    latent: "Plus-values latentes",
+    realized: "Plus-values réalisées",
+    dividends: "Dividendes nets",
+    fees: "Frais",
+    exchange: "Effet de change",
+    exchangeHint:
+      "Ce que la variation de l'euro face au dollar a ajouté ou retiré depuis chaque mouvement.",
+    cash: "Espèces estimées",
+    cashHint: "Calculées à partir des mouvements.",
+    chart: {
+      title: "Évolution",
+      label: "Évolution de la valeur du portefeuille et des dépôts nets",
+      value: "Valeur",
+      deposits: "Dépôts nets",
+      rebuilt:
+        "Un point par semaine. Les semaines antérieures à la première synchronisation sont calculées avec les cours de clôture de l'époque.",
+      gaps: (n: number) =>
+        n > 1
+          ? `${n} semaines sont sans valeur : un titre détenu alors n'a pas de cours connu.`
+          : "1 semaine est sans valeur : un titre détenu alors n'a pas de cours connu.",
+      later: "La courbe s'affichera dès que deux semaines auront une valeur.",
+    },
+    tabs: {
+      positions: "Positions",
+      historique: "Historique",
+      dividendes: "Dividendes",
+      import: "Import",
+    },
+    position: {
+      title: "Titre",
+      quantity: "Quantité",
+      cost: "Prix de revient",
+      price: "Cours",
+      value: "Valeur",
+      gain: "Latente",
+      weight: "Poids",
+      dividends: "Dividendes",
+      rating: "Note",
+      since: (date: string) => `depuis ${date}`,
+      noPrice: "À associer",
+      none: "Aucune position ouverte.",
+    },
+    breakdown: {
+      title: "Répartitions",
+      currency: "Par devise",
+      market: "Par marché",
+      sector: "Par secteur",
+      topFive: "5 premières lignes",
+      topFiveTotal: (share: string) => `${share} du portefeuille`,
+      us: "États-Unis",
+      europe: "Europe",
+      cash: "Espèces",
+      unknown: "Secteur inconnu",
+      later: "Les répartitions s'afficheront quand toutes les positions auront un cours.",
+    },
+    analysis: {
+      title: "Analyse IA",
+      run: "Lancer l'analyse IA",
+      again: "Refaire l'analyse IA",
+      working: "Rédaction…",
+      intro:
+        "Un commentaire sur la concentration, la diversification et les lignes en forte perte.",
+      incomplete: "Disponible quand toutes les positions auront un cours.",
+      failed: "L'analyse n'a pas pu être rédigée. Réessayez.",
+      concentration: "Concentration",
+      diversification: "Diversification",
+      losses: "Lignes en forte perte",
+      note: (date: string) =>
+        `Rédigée par une IA le ${date}, à partir des chiffres calculés. Forte perte : 20 % ou plus. Ce n'est pas un conseil en investissement.`,
+    },
+    history: {
+      wins: "Ventes gagnantes",
+      losses: "Ventes perdantes",
+      averageGain: "Gain moyen",
+      averageLoss: "Perte moyenne",
+      closed: "Positions clôturées",
+      days: (n: number) => (n > 1 ? `${n} jours` : `${n} jour`),
+      period: (from: string, to: string) => `Du ${from} au ${to}`,
+      held: "Durée",
+      result: "Résultat",
+      none: "Aucune position clôturée.",
+      note: "Hors dividendes. Statistiques en euros, au taux du jour de chaque vente.",
+    },
+    dividendTable: {
+      caption: "Dividendes par titre et par année",
+      total: "Total",
+      none: "Aucun dividende reçu.",
+      note: "En euros, au taux du jour de chaque versement, corrections d'impôt comprises.",
+    },
+    associate: {
+      title: "À associer",
+      intro:
+        "Revolut donne à ces titres un code propre à chaque place. Choisissez le bon titre une seule fois : NeoTrade ne devine jamais.",
+      done: "Tous les titres sont associés.",
+      held: "Détenu",
+      sold: "Clôturé, utile pour la courbe",
+      lastTrade: (price: string, date: string) => `Dernier échange : ${price}, ${date}`,
+      choose: "Associer",
+      chooseFor: (ticker: string) => `Associer ${ticker}`,
+      search: "Nom ou symbole du titre",
+      help: "Comparez le nom et le cours. Si le code ne donne rien, cherchez par nom.",
+      searching: "Recherche…",
+      none: "Aucun titre coté dans cette devise. Essayez le nom de la société.",
+      scanned: "Suivi par le scan",
+      saved: (ticker: string, name: string) => `${ticker} associé à ${name}`,
+      saving: "Lecture des cours…",
+      errors: {
+        unknown: "Aucun cours trouvé pour ce titre. Choisissez-en un autre.",
+        currency: "Ce titre n'est pas coté dans la devise de Revolut.",
+        unavailable: "Le fournisseur de cours n'a pas répondu. Réessayez.",
+      },
+      known: (n: number) => `Titres associés (${n})`,
+      edit: "Modifier",
+      editFor: (ticker: string) => `Modifier l'association de ${ticker}`,
+    },
+    report: {
+      title: "Dernier import",
+      lines: "Lignes lues",
+      imported: "Importées",
+      known: "Déjà connues",
+      ignored: "Ignorées",
+      duplicates: "Doublons écartés",
+      blank: "Lignes vides",
+      transfers: "Transferts internes",
+      toCheck: "À vérifier",
+      gone: (n: number) =>
+        n > 1
+          ? `${n} mouvements enregistrés ne sont plus dans le Sheet. Ils restent comptés.`
+          : "1 mouvement enregistré n'est plus dans le Sheet. Il reste compté.",
+      nothingToCheck: "Rien à vérifier : chaque ligne a été comprise.",
+      issues: {
+        type: "Type inconnu, non compté",
+        valeur: "Valeur illisible, non comptée",
+        taux: "Taux à vérifier, dernier taux connu utilisé",
+        quantite: "Quantité estimée",
+      } as Record<string, string>,
+      titles: "Quantités par titre",
+      bought: "Achetée",
+      sold: "Vendue",
+      split: "Division",
+      remaining: "Restante",
+      negative: "Quantité négative : un achat manque dans le Sheet.",
     },
   },
   auth: {

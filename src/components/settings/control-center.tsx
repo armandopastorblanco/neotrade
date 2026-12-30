@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  holdingsQuery,
   isAdminQuery,
   opportunitiesQuery,
   saveSettings,
@@ -84,9 +85,10 @@ function invalidFields(draft: Preferences): Set<PropertyKey> {
 export function ControlCenter() {
   const { m } = useI18n();
   const c = m.control;
-  const [{ data: settings }, { data: universe }, { data: isAdmin }] = useSuspenseQueries({
-    queries: [settingsQuery, universeQuery, isAdminQuery],
-  });
+  const [{ data: settings }, { data: universe }, { data: isAdmin }, { data: held }] =
+    useSuspenseQueries({ queries: [settingsQuery, universeQuery, isAdminQuery, holdingsQuery] });
+  /** The sync writes the capital, in euros, so nobody types it. */
+  const fromPortfolio = held.totalEur !== null;
   const queryClient = useQueryClient();
   /** `round` changes when all values are replaced at once, so that number fields show them. */
   const [form, setForm] = useState<{ base: Preferences; draft: Preferences; round: number }>({
@@ -223,17 +225,22 @@ export function ControlCenter() {
           <div className="grid gap-4 sm:grid-cols-2">
             <NumberSetting
               key={round}
-              label={m.settings.capital}
+              label={fromPortfolio ? m.settings.capitalNow : m.settings.capital}
               suffix={draft.currency}
               initial={draft.capital || null}
               emptyValue={0}
               onValue={(capital) => set({ capital })}
               error={checked && invalid.has("capital") ? m.settings.capitalError : undefined}
-              hint={m.settings.capitalHint}
+              hint={fromPortfolio ? m.settings.capitalFromPortfolio : m.settings.capitalHint}
+              disabled={fromPortfolio}
             />
             <div className="space-y-2">
               <Label htmlFor="devise">{m.settings.currency}</Label>
-              <Select value={draft.currency} onValueChange={(currency) => set({ currency })}>
+              <Select
+                value={draft.currency}
+                onValueChange={(currency) => set({ currency })}
+                disabled={fromPortfolio}
+              >
                 <SelectTrigger id="devise">
                   <SelectValue />
                 </SelectTrigger>

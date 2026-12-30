@@ -16,6 +16,7 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AuthenticatedCalculateurRouteImport } from './routes/_authenticated/calculateur'
 import { Route as AuthenticatedJournalRouteImport } from './routes/_authenticated/journal'
 import { Route as AuthenticatedOpportunitesRouteImport } from './routes/_authenticated/opportunites'
+import { Route as AuthenticatedPortefeuilleRouteImport } from './routes/_authenticated/portefeuille'
 import { Route as AuthenticatedReglagesRouteImport } from './routes/_authenticated/reglages'
 import { Route as AuthenticatedTableauDeBordRouteImport } from './routes/_authenticated/tableau-de-bord'
 import { Route as AuthenticatedWatchlistRouteImport } from './routes/_authenticated/watchlist'
@@ -58,6 +59,12 @@ const AuthenticatedOpportunitesRoute =
     path: '/opportunites',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedPortefeuilleRoute =
+  AuthenticatedPortefeuilleRouteImport.update({
+    id: '/portefeuille',
+    path: '/portefeuille',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedReglagesRoute = AuthenticatedReglagesRouteImport.update({
   id: '/reglages',
   path: '/reglages',
@@ -94,6 +101,7 @@ export interface FileRoutesByFullPath {
   '/calculateur': typeof AuthenticatedCalculateurRoute
   '/journal': typeof AuthenticatedJournalRoute
   '/opportunites': typeof AuthenticatedOpportunitesRoute
+  '/portefeuille': typeof AuthenticatedPortefeuilleRoute
   '/reglages': typeof AuthenticatedReglagesRoute
   '/tableau-de-bord': typeof AuthenticatedTableauDeBordRoute
   '/watchlist': typeof AuthenticatedWatchlistRoute
@@ -107,6 +115,7 @@ export interface FileRoutesByTo {
   '/calculateur': typeof AuthenticatedCalculateurRoute
   '/journal': typeof AuthenticatedJournalRoute
   '/opportunites': typeof AuthenticatedOpportunitesRoute
+  '/portefeuille': typeof AuthenticatedPortefeuilleRoute
   '/reglages': typeof AuthenticatedReglagesRoute
   '/tableau-de-bord': typeof AuthenticatedTableauDeBordRoute
   '/watchlist': typeof AuthenticatedWatchlistRoute
@@ -122,6 +131,7 @@ export interface FileRoutesById {
   '/_authenticated/calculateur': typeof AuthenticatedCalculateurRoute
   '/_authenticated/journal': typeof AuthenticatedJournalRoute
   '/_authenticated/opportunites': typeof AuthenticatedOpportunitesRoute
+  '/_authenticated/portefeuille': typeof AuthenticatedPortefeuilleRoute
   '/_authenticated/reglages': typeof AuthenticatedReglagesRoute
   '/_authenticated/tableau-de-bord': typeof AuthenticatedTableauDeBordRoute
   '/_authenticated/watchlist': typeof AuthenticatedWatchlistRoute
@@ -137,6 +147,7 @@ export interface FileRouteTypes {
     | '/calculateur'
     | '/journal'
     | '/opportunites'
+    | '/portefeuille'
     | '/reglages'
     | '/tableau-de-bord'
     | '/watchlist'
@@ -150,6 +161,7 @@ export interface FileRouteTypes {
     | '/calculateur'
     | '/journal'
     | '/opportunites'
+    | '/portefeuille'
     | '/reglages'
     | '/tableau-de-bord'
     | '/watchlist'
@@ -164,6 +176,7 @@ export interface FileRouteTypes {
     | '/_authenticated/calculateur'
     | '/_authenticated/journal'
     | '/_authenticated/opportunites'
+    | '/_authenticated/portefeuille'
     | '/_authenticated/reglages'
     | '/_authenticated/tableau-de-bord'
     | '/_authenticated/watchlist'
@@ -230,6 +243,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedOpportunitesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/portefeuille': {
+      id: '/_authenticated/portefeuille'
+      path: '/portefeuille'
+      fullPath: '/portefeuille'
+      preLoaderRoute: typeof AuthenticatedPortefeuilleRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/reglages': {
       id: '/_authenticated/reglages'
       path: '/reglages'
@@ -272,6 +292,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedCalculateurRoute: typeof AuthenticatedCalculateurRoute
   AuthenticatedJournalRoute: typeof AuthenticatedJournalRoute
   AuthenticatedOpportunitesRoute: typeof AuthenticatedOpportunitesRoute
+  AuthenticatedPortefeuilleRoute: typeof AuthenticatedPortefeuilleRoute
   AuthenticatedReglagesRoute: typeof AuthenticatedReglagesRoute
   AuthenticatedTableauDeBordRoute: typeof AuthenticatedTableauDeBordRoute
   AuthenticatedWatchlistRoute: typeof AuthenticatedWatchlistRoute
@@ -282,6 +303,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedCalculateurRoute: AuthenticatedCalculateurRoute,
   AuthenticatedJournalRoute: AuthenticatedJournalRoute,
   AuthenticatedOpportunitesRoute: AuthenticatedOpportunitesRoute,
+  AuthenticatedPortefeuilleRoute: AuthenticatedPortefeuilleRoute,
   AuthenticatedReglagesRoute: AuthenticatedReglagesRoute,
   AuthenticatedTableauDeBordRoute: AuthenticatedTableauDeBordRoute,
   AuthenticatedWatchlistRoute: AuthenticatedWatchlistRoute,

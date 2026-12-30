@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   computeAlerts,
   computeStats,
+  capitalOf,
+  journalHoldings,
   limitAlerts,
   parseDecimal,
   positionSize,
@@ -115,7 +117,7 @@ describe("alertes", () => {
     riskPercent: 1,
     maxPositions: 10,
     maxSectorPercent: 100,
-    sectors: {},
+    holdings: [],
   };
   it("signale un risque au-dessus de la limite, pas à la limite", () => {
     expect(computeAlerts({ ...base, trades: [trade({ size: 20 })] })).toEqual([]);
@@ -124,14 +126,20 @@ describe("alertes", () => {
   it("signale plus de positions ouvertes que la limite, pas à la limite", () => {
     const open = (n: number) => Array.from({ length: n }, () => trade({}));
     const kinds = (n: number) =>
-      computeAlerts({ ...base, maxPositions: 2, trades: open(n) }).map((a) => a.kind);
+      computeAlerts({
+        ...base,
+        maxPositions: 2,
+        trades: open(n),
+        holdings: journalHoldings(open(n), {}, base.capital),
+      }).map((a) => a.kind);
     expect(kinds(2)).not.toContain("positions");
     expect(kinds(3)).toContain("positions");
   });
   it("signale un secteur au-dessus de son exposition maximale", () => {
     // 2 trades de 1 000 sur un capital de 10 000 : 20 %.
     const trades = [trade({}), trade({})];
-    const input = { ...base, sectors: { AI: "technology" as const }, trades };
+    const holdings = journalHoldings(trades, { AI: "technology" }, base.capital);
+    const input = { ...base, trades, holdings };
     expect(computeAlerts({ ...input, maxSectorPercent: 20 })).toEqual([]);
     const [alert] = computeAlerts({ ...input, maxSectorPercent: 15 });
     expect(alert).toMatchObject({ kind: "secteur", sector: "technology", share: 20 });
@@ -143,6 +151,22 @@ describe("alertes", () => {
       limitAlerts(alerts, { max: 1, hour: 9 }, { day: "2026-03-03", hour }).map((a) => a.id);
     expect(ids(9)).toEqual(["a", "c"]);
     expect(ids(8)).toEqual(["c"]);
+  });
+  it("mesure les limites sur les positions réelles, pas sur le journal", () => {
+    const held = { sector: "energy" as const, share: 18, date: "2026-01-05" };
+    const alerts = computeAlerts({
+      ...base,
+      trades: [],
+      maxPositions: 1,
+      maxSectorPercent: 30,
+      holdings: [held, held],
+    });
+    expect(alerts.map((a) => a.kind).sort()).toEqual(["positions", "secteur"]);
+  });
+  it("n'ajoute pas les résultats du journal à la valeur du portefeuille", () => {
+    const trades = [closed(110, "01")]; // +100
+    expect(capitalOf(trades, 5000, true)).toEqual({ start: 4900, now: 5000 });
+    expect(capitalOf(trades, 5000, false)).toEqual({ start: 5000, now: 5100 });
   });
   it("signale une position ouverte sans stop", () => {
     expect(computeAlerts({ ...base, trades: [trade({ stop_price: null })] })[0]?.kind).toBe("stop");

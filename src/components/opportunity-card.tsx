@@ -7,6 +7,7 @@ import {
   Check,
   EyeOff,
   RotateCcw,
+  Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -42,7 +43,14 @@ export function StatusTag({ status }: { status: OpportunityStatus }) {
   );
 }
 
-export function OpportunityCard({ opportunity: o }: { opportunity: Opportunity }) {
+export function OpportunityCard({
+  opportunity: o,
+  held,
+}: {
+  opportunity: Opportunity;
+  /** The stock is already in the imported portfolio. */
+  held: boolean;
+}) {
   const { m, lang } = useI18n();
   const { thesis, horizon } = opportunityText(o, lang);
   const queryClient = useQueryClient();
@@ -73,8 +81,14 @@ export function OpportunityCard({ opportunity: o }: { opportunity: Opportunity }
             {o.name}, {m.assetType[o.asset_type]}
           </p>
         </header>
-        {(o.signal_type || o.close_reason) && (
+        {(o.signal_type || o.close_reason || held) && (
           <ul className="mt-2.5 flex flex-wrap gap-1.5 text-xs font-medium">
+            {held && (
+              <li className="inline-flex items-center gap-1.5 rounded-md border border-primary px-2 py-1 text-primary">
+                <Wallet className="size-3.5" aria-hidden="true" />
+                {m.opportunities.held}
+              </li>
+            )}
             {o.signal_type && (
               <li className="rounded-md bg-secondary px-2 py-1">
                 {m.opportunities.signal[o.signal_type]}
@@ -108,6 +122,7 @@ export function OpportunityCard({ opportunity: o }: { opportunity: Opportunity }
                 {m.opportunities.closed[o.close_reason](formatDate(o.closed_on))}
               </li>
             ) : (
+              o.signal_type &&
               (o.earnings_soon || !o.next_earnings_on) && (
                 <li
                   className={cn(

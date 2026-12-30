@@ -58,3 +58,12 @@
 - [x] Fiche : source, année, lien vers le rapport, avertissement au-delà de 15 mois, conservée 90 jours
 - [x] Transmettre l'e-mail de connexion du propriétaire comme contact à filings.xbrl.org, et à lui seul
 - [ ] Première lecture des 20 sociétés : le site coupe souvent la connexion ; le scan la reprend chaque jour après publication
+
+## Portefeuille Revolut (Google Sheet, lecture seule)
+
+- [ ] Lecture du Sheet, types de mouvements, contrôles, doublons, rapport d'import
+- [ ] Calculs : positions, plus-values, espèces, valeur en EUR, point hebdomadaire
+- [ ] Écran « À associer » pour les tickers en EUR
+- [ ] Page Portefeuille : en-tête, courbe, positions, répartitions, Historique, Dividendes, Analyse IA
+- [ ] Liens : capital, limites, badge « Déjà en portefeuille »
+- [ ] Synchronisation du lundi à 7h et bouton

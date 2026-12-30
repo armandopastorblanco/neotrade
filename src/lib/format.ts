@@ -52,6 +52,16 @@ export function formatDate(iso: string): string {
   });
 }
 
+export function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString(getLocale(), {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 /** Day and hour in Paris, the clock of the scan and of the alerts. */
 export function parisNow(now = new Date()): { day: string; hour: number } {
   const [day = "", time = ""] = now

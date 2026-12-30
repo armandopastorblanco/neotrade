@@ -7,7 +7,7 @@ import { RouteError, RouteNotFound, RoutePending } from "@/components/route-stat
 import { ControlCenter } from "@/components/settings/control-center";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { isAdminQuery, settingsQuery, universeQuery } from "@/lib/data";
+import { holdingsQuery, isAdminQuery, settingsQuery, universeQuery } from "@/lib/data";
 import { useI18n } from "@/lib/i18n";
 import { pageMeta } from "@/lib/page-meta";
 
@@ -18,6 +18,7 @@ export const Route = createFileRoute("/_authenticated/reglages")({
       queryClient.ensureQueryData(settingsQuery),
       queryClient.ensureQueryData(isAdminQuery),
       queryClient.ensureQueryData(universeQuery),
+      queryClient.ensureQueryData(holdingsQuery),
     ]),
   component: SettingsPage,
   pendingComponent: RoutePending,

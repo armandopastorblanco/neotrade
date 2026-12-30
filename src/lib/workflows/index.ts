@@ -2,6 +2,7 @@ import { defineSchedule, registerWorkflows, weekly } from "@lovable.dev/workflow
 
 import { envoiAlertes } from "./envoi-alertes";
 import { scanBourse } from "./scan-bourse";
+import { synchroPortefeuille } from "./synchro-portefeuille";
 
 // The full US volume of a day is published after midnight in New York, so each trading day is read
 // the next morning, Saturday included.
@@ -27,7 +28,16 @@ const alertHours = defineSchedule({
   overlapPolicy: "skip",
 });
 
+const mondaySync = defineSchedule({
+  id: "synchro-portefeuille-lundi",
+  workflow: synchroPortefeuille,
+  cadence: weekly({ on: ["mon"], at: [7] }),
+  timeZone: "Europe/Paris",
+  input: {},
+  overlapPolicy: "skip",
+});
+
 export default registerWorkflows({
-  workflows: [scanBourse, envoiAlertes],
-  triggers: [morningScan, alertHours],
+  workflows: [scanBourse, envoiAlertes, synchroPortefeuille],
+  triggers: [morningScan, alertHours, mondaySync],
 });

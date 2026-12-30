@@ -198,18 +198,51 @@ export type Alert = { id: string; date: string } & (
   | { kind: "secteur"; sector: Sector; share: number; limit: number }
 );
 
-/** Value of the open trades in each sector, for the symbols whose sector is known. */
-export function sectorExposure(
-  trades: Pick<TradeLike, "symbol" | "entry_price" | "exit_price" | "size">[],
+/** An open position, from the imported portfolio or, without one, from the journal. */
+export interface Holding {
+  sector: Sector | null;
+  /** Percent of the capital, null when the value or the capital is unknown. */
+  share: number | null;
+  /** Day an alert about it is dated. */
+  date: string;
+}
+
+/** The open trades of the journal, for someone who has no imported portfolio. */
+export function journalHoldings(
+  trades: Pick<TradeLike, "symbol" | "entry_price" | "exit_price" | "size" | "opened_on">[],
   sectors: Record<string, Sector>,
-): Map<Sector, number> {
-  const exposure = new Map<Sector, number>();
-  for (const t of trades) {
-    const sector = sectors[t.symbol];
-    if (t.exit_price !== null || !sector) continue;
-    exposure.set(sector, (exposure.get(sector) ?? 0) + t.entry_price * t.size);
-  }
-  return exposure;
+  capital: number,
+): Holding[] {
+  return trades
+    .filter((t) => t.exit_price === null)
+    .map((t) => ({
+      sector: sectors[t.symbol] ?? null,
+      share: capital > 0 ? ((t.entry_price * t.size) / capital) * 100 : null,
+      date: t.opened_on,
+    }));
+}
+
+/** Percent of the capital held in each known sector. */
+export function sectorShares(holdings: Holding[]): Map<Sector, number> {
+  const shares = new Map<Sector, number>();
+  for (const { sector, share } of holdings)
+    if (sector && share !== null) shares.set(sector, (shares.get(sector) ?? 0) + share);
+  return shares;
+}
+
+/**
+ * Capital before the first trade of the journal, and today's. The value of an imported portfolio
+ * already contains every result, so the journal adds nothing to it.
+ */
+export function capitalOf(
+  trades: TradeLike[],
+  capital: number,
+  fromPortfolio: boolean,
+): { start: number; now: number } {
+  const { realized } = computeStats(trades, 0);
+  return fromPortfolio
+    ? { start: Math.max(0, capital - realized), now: capital }
+    : { start: capital, now: capital + realized };
 }
 
 export interface AlertInput {
@@ -228,8 +261,8 @@ export interface AlertInput {
   riskPercent: number;
   maxPositions: number;
   maxSectorPercent: number;
-  /** Sector of each symbol the scan knows. */
-  sectors: Record<string, Sector>;
+  /** What the two limits above are measured on. */
+  holdings: Holding[];
 }
 
 export const LOSING_STREAK = 3;
@@ -277,14 +310,13 @@ export function computeAlerts(input: AlertInput): Alert[] {
     }
   }
 
-  const open = trades.filter((t) => t.exit_price === null);
-  const latest = open.reduce((day, t) => (t.opened_on > day ? t.opened_on : day), "");
-  if (open.length > input.maxPositions) {
-    const limits = { count: open.length, limit: input.maxPositions };
+  const { holdings } = input;
+  const latest = holdings.reduce((day, h) => (h.date > day ? h.date : day), "");
+  if (holdings.length > input.maxPositions) {
+    const limits = { count: holdings.length, limit: input.maxPositions };
     alerts.push({ id: "positions", kind: "positions", ...limits, date: latest });
   }
-  for (const [sector, value] of capital > 0 ? sectorExposure(open, input.sectors) : []) {
-    const share = (value / capital) * 100;
+  for (const [sector, share] of sectorShares(holdings)) {
     if (share <= input.maxSectorPercent + 1e-6) continue;
     const limits = { sector, share, limit: input.maxSectorPercent };
     alerts.push({ id: `secteur-${sector}`, kind: "secteur", ...limits, date: latest });

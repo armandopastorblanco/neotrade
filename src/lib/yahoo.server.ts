@@ -29,9 +29,38 @@ const searchSchema = z.object({
       longname: z.string().optional(),
       shortname: z.string().optional(),
       sector: z.string().optional(),
+      exchDisp: z.string().optional(),
+      quoteType: z.string().optional(),
     }),
   ),
 });
+
+export interface Listing {
+  symbol: string;
+  name: string;
+  /** Name of the market, as Yahoo writes it. */
+  market: string;
+}
+
+/** Shares and funds that match a name or a code, each on its own market. */
+export async function searchListings(query: string): Promise<Listing[]> {
+  const answer = await yahoo(
+    "/v1/finance/search",
+    { q: query, quotesCount: "12", newsCount: "0" },
+    searchSchema,
+  );
+  return (answer?.quotes ?? []).flatMap((q) =>
+    q.symbol && (q.quoteType === "EQUITY" || q.quoteType === "ETF")
+      ? [
+          {
+            symbol: q.symbol,
+            name: q.longname ?? q.shortname?.trim() ?? q.symbol,
+            market: q.exchDisp ?? "",
+          },
+        ]
+      : [],
+  );
+}
 
 /** Full name and sector of a company, or null when Yahoo does not know the symbol. */
 export async function readProfile(symbol: string) {
@@ -97,6 +126,82 @@ export async function readQuote(symbol: string): Promise<Quote | null> {
       date: new Date(s.date * 1000).toISOString().slice(0, 10),
       ratio: s.numerator / s.denominator,
     })),
+  };
+}
+
+const historySchema = z.object({
+  chart: z.object({
+    result: z.array(
+      z.object({
+        meta: z.object({
+          currency: z.string(),
+          regularMarketPrice: z.number().positive(),
+          regularMarketTime: z.number(),
+          gmtoffset: z.number(),
+        }),
+        timestamp: z.array(z.number()).nullish(),
+        events: z
+          .object({
+            splits: z
+              .record(
+                z.string(),
+                z.object({
+                  date: z.number(),
+                  numerator: z.number().positive(),
+                  denominator: z.number().positive(),
+                }),
+              )
+              .nullish(),
+          })
+          .nullish(),
+        indicators: z.object({
+          quote: z.array(z.object({ close: z.array(z.number().nullable()).nullish() })),
+        }),
+      }),
+    ),
+  }),
+});
+
+export interface PriceHistory {
+  currency: string;
+  price: number;
+  pricedAt: string;
+  /** [first day of the week, close], in the shares of that day: later splits are undone. */
+  closes: [string, number][];
+}
+
+/** Latest price of a symbol and its weekly closes since a day. Null when Yahoo has none. */
+export async function readHistory(symbol: string, since: string): Promise<PriceHistory | null> {
+  const answer = await yahoo(
+    `/v8/finance/chart/${encodeURIComponent(symbol)}`,
+    {
+      period1: String(Math.floor(Date.parse(since) / 1000)),
+      period2: String(Math.floor(Date.now() / 1000)),
+      interval: "1wk",
+      events: "split",
+    },
+    historySchema,
+  );
+  const chart = answer?.chart.result[0];
+  if (!chart) return null;
+  const { currency, regularMarketPrice, regularMarketTime, gmtoffset } = chart.meta;
+  const day = (time: number) => new Date((time + gmtoffset) * 1000).toISOString().slice(0, 10);
+  const splits = Object.values(chart.events?.splits ?? {});
+  const prices = chart.indicators.quote[0]?.close ?? [];
+  const closes = (chart.timestamp ?? []).flatMap((time, i): [string, number][] => {
+    const close = prices[i];
+    if (typeof close !== "number") return [];
+    // The close is that of the end of the week, so a split of the same week is already in it.
+    const later = splits
+      .filter((s) => s.date > time + 6 * 86_400)
+      .reduce((ratio, s) => ratio * (s.numerator / s.denominator), 1);
+    return [[day(time), Number((close * later).toPrecision(8))]];
+  });
+  return {
+    currency,
+    price: regularMarketPrice,
+    pricedAt: new Date(regularMarketTime * 1000).toISOString(),
+    closes,
   };
 }
 

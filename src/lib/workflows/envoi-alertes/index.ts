@@ -31,7 +31,8 @@ export const envoiAlertes = createWorkflow({
       {
         meta: {
           title: "Envoyer les alertes du jour",
-          description: `Envoie en un seul message les alertes datées du jour.
+          description: `Envoie en un seul message les alertes datées du jour, et le mardi celles de dimanche et lundi.
+- Mesure le nombre de positions et l'exposition par secteur sur le portefeuille importé, ou sur le journal quand il n'y en a pas.
 - Commence par les problèmes sur les positions ouvertes, puis les actifs de la watchlist, puis les autres signaux.
 - Ne dépasse pas le nombre d'alertes par jour choisi dans les Réglages.
 - N'envoie rien quand il n'y a aucune alerte.

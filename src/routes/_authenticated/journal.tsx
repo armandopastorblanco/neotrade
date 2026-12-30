@@ -19,11 +19,11 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { deleteTrade, settingsQuery, tradesQuery, type Trade } from "@/lib/data";
+import { deleteTrade, holdingsQuery, settingsQuery, tradesQuery, type Trade } from "@/lib/data";
 import { formatDate, formatMoney, formatNumber, formatPercent, formatPrice } from "@/lib/format";
 import { getMessages, useI18n } from "@/lib/i18n";
 import { pageMeta } from "@/lib/page-meta";
-import { computeStats, tradePnl } from "@/lib/trading";
+import { capitalOf, computeStats, tradePnl } from "@/lib/trading";
 
 export const Route = createFileRoute("/_authenticated/journal")({
   head: () => pageMeta("journal"),
@@ -31,6 +31,7 @@ export const Route = createFileRoute("/_authenticated/journal")({
     Promise.all([
       queryClient.ensureQueryData(tradesQuery),
       queryClient.ensureQueryData(settingsQuery),
+      queryClient.ensureQueryData(holdingsQuery),
     ]),
   component: JournalPage,
   pendingComponent: RoutePending,
@@ -42,14 +43,17 @@ const PAGE = 30;
 
 function JournalPage() {
   const { m } = useI18n();
-  const [{ data: trades }, { data: settings }] = useSuspenseQueries({
-    queries: [tradesQuery, settingsQuery],
+  const [{ data: trades }, { data: settings }, { data: held }] = useSuspenseQueries({
+    queries: [tradesQuery, settingsQuery, holdingsQuery],
   });
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<Trade | "new" | null>(null);
   const [deleting, setDeleting] = useState<Trade | null>(null);
   const [visible, setVisible] = useState(PAGE);
-  const stats = computeStats(trades, settings.capital);
+  const stats = computeStats(
+    trades,
+    capitalOf(trades, settings.capital, held.totalEur !== null).start,
+  );
   const money = (value: number, signed = false) => formatMoney(value, settings.currency, signed);
 
   const remove = useMutation({
