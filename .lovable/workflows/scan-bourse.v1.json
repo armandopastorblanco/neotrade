@@ -4,31 +4,7 @@
   "workflowId": "scan-bourse",
   "description": "Lit les cours quotidiens des actions de l'univers et publie les signaux de repli et de cassure.",
   "workflowVersion": "v1",
-  "triggers": [
-    {
-      "id": "scan-bourse-matin",
-      "schedule": {
-        "cadence": {
-          "weekly": {
-            "days": [
-              "WORKFLOW_MANIFEST_WEEKDAY_V1_TUESDAY",
-              "WORKFLOW_MANIFEST_WEEKDAY_V1_WEDNESDAY",
-              "WORKFLOW_MANIFEST_WEEKDAY_V1_THURSDAY",
-              "WORKFLOW_MANIFEST_WEEKDAY_V1_FRIDAY",
-              "WORKFLOW_MANIFEST_WEEKDAY_V1_SATURDAY"
-            ],
-            "hours": [
-              7
-            ]
-          }
-        },
-        "timeZone": "Europe/Paris",
-        "enabled": true,
-        "overlapPolicy": "skip",
-        "input": {}
-      }
-    }
-  ],
+  "triggers": [],
   "graph": {
     "source": "inferred",
     "scope": "handler",
@@ -118,6 +94,6 @@
     ],
     "diagnostics": []
   },
-  "current": true,
+  "current": false,
   "routePath": "/api/workflows"
 }
