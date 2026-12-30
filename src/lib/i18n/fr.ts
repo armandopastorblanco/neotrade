@@ -667,6 +667,8 @@ export const fr = {
       errors: {
         unknown: "Aucun cours trouvé pour ce titre. Choisissez-en un autre.",
         currency: "Ce titre n'est pas coté dans la devise de Revolut.",
+        price:
+          "Le cours de ce titre ne correspond pas à vos échanges : c'est sans doute une obligation ou un certificat du même nom. Choisissez celui dont le cours est proche.",
         unavailable: "Le fournisseur de cours n'a pas répondu. Réessayez.",
       },
       known: (n: number) => `Titres associés (${n})`,

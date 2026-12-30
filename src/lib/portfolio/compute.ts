@@ -370,6 +370,44 @@ function closeBefore(closes: Closes, monday: string): number | null {
   return bar && bar[0] >= oldest ? bar[1] : null;
 }
 
+/** How far the close of the week may be from the price of a trade, as a ratio. */
+const SAME_WEEK = 1.5;
+/** The same with today's price only, when the stock has no close at the time of the trades. */
+const TODAY = 2;
+
+/**
+ * Whether a security was worth what the owner paid for it. A bond or a certificate often carries
+ * the very name of the company, and only its price tells it apart from the share.
+ */
+export function pricesFit(
+  movements: Movement[],
+  title: Title,
+  history: { price: number; closes: Closes },
+): boolean {
+  const trades = countable(movements).flatMap((m) =>
+    (m.kind === "achat" || m.kind === "vente") &&
+    m.ticker === title.ticker &&
+    m.currency === title.currency &&
+    m.quantity &&
+    m.amount
+      ? [{ day: m.at.slice(0, 10), price: Math.abs(m.amount) / m.quantity }]
+      : [],
+  );
+  const last = trades.at(-1);
+  if (!last) return true;
+  const gap = (a: number, b: number) => Math.max(a / b, b / a);
+  const gaps = trades
+    .flatMap(({ day, price }) => {
+      const oldest = new Date(Date.parse(day) - 7 * DAY).toISOString().slice(0, 10);
+      const bar = [...history.closes].reverse().find(([start]) => start <= day);
+      return bar && bar[0] >= oldest ? [gap(price, bar[1])] : [];
+    })
+    .sort((a, b) => a - b);
+  // The middle one: a single odd trade must not turn a good stock down.
+  const middle = gaps[Math.floor((gaps.length - 1) / 2)];
+  return middle === undefined ? gap(last.price, history.price) <= TODAY : middle <= SAME_WEEK;
+}
+
 export interface WeekPoint {
   week_on: string;
   /** Null when a stock held that week has no known price. */

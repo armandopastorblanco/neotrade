@@ -68,5 +68,6 @@
 - [x] Liens : capital, limites, badge « Déjà en portefeuille »
 - [x] Synchronisation du lundi à 7h et bouton
 
-- [ ] Associer les 26 tickers européens dans l’onglet Import (dont 10 positions ouvertes) : attend les choix du propriétaire. La valeur totale, les poids, le capital automatique et l’analyse IA attendent ces 10 associations.
+- [x] Associer les 10 positions européennes ouvertes ; un titre dont le cours ne correspond pas aux échanges est refusé (cas Renault)
+- [ ] Associer les tickers européens déjà clôturés, dans l’onglet Import : utile seulement pour la courbe passée ; attend les choix du propriétaire.
 - [ ] Publier la nouvelle version pour activer la synchronisation du lundi entre 7h et 7h05 (Paris).

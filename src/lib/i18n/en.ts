@@ -637,6 +637,8 @@ export const en: Messages = {
       errors: {
         unknown: "No price found for this stock. Choose another one.",
         currency: "This stock is not quoted in Revolut's currency.",
+        price:
+          "The price does not match your trades: this is probably a bond or certificate with the same name. Choose the one with a similar price.",
         unavailable: "The price provider did not answer. Try again.",
       },
       known: (n) => `Matched stocks (${n})`,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { computeBook, pastWeeks, saleStats, valueBook } from "@/lib/portfolio/compute";
+import { computeBook, pastWeeks, pricesFit, saleStats, valueBook } from "@/lib/portfolio/compute";
 import { MissingColumns, parseMovements, readAmount, readRate } from "@/lib/portfolio/parse";
 
 const HEADER = "Date,Ticker,Type,Quantity,Price per share,Total Amount,Currency,FX Rate";
@@ -186,5 +186,28 @@ describe("répartitions du portefeuille", () => {
     expect(parts.market.map((p) => p.share)).toEqual([50, 50]);
     expect(parts.sector.map((p) => p.share)).toEqual([50, 50]);
     expect(parts.topFive).toBe(50);
+  });
+});
+
+describe("titre associé à un ticker", () => {
+  const { movements } = parse(
+    `${D("04-15")},RNL,BUY - MARKET,45,EUR 31.05,EUR 1402.84,EUR,1`,
+    `${D("05-08")},RNL,BUY - MARKET,50,EUR 28.65,EUR 1441.81,EUR,1`,
+  );
+  const renault = { ticker: "RNL", currency: "EUR" };
+
+  it("refuse l'obligation Renault à 330 € quand l'action a été achetée vers 30 €", () => {
+    expect(pricesFit(movements, renault, { price: 330, closes: [["2024-12-30", 330]] })).toBe(
+      false,
+    );
+  });
+
+  it("compare aux cours de l'époque, même si l'action a beaucoup monté depuis", () => {
+    const closes: [string, number][] = [
+      ["2024-04-15", 31.4],
+      ["2024-05-06", 28.9],
+      ["2024-12-30", 120],
+    ];
+    expect(pricesFit(movements, renault, { price: 120, closes })).toBe(true);
   });
 });

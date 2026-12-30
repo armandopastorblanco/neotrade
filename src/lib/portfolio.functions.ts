@@ -84,7 +84,7 @@ export const saveAssociation = createServerFn({ method: "POST" })
     async ({
       data: { symbol, ...title },
       context: { userId },
-    }): Promise<{ error: "unknown" | "currency" | "unavailable" | null }> => {
+    }): Promise<{ error: "unknown" | "currency" | "price" | "unavailable" | null }> => {
       const { associate } = await import("@/lib/portfolio/sync.server");
       const { YahooUnavailable } = await import("@/lib/yahoo.server");
       try {

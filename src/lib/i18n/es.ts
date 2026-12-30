@@ -655,6 +655,8 @@ export const es: Messages = {
       errors: {
         unknown: "Ninguna cotización para este título. Elija otro.",
         currency: "Este título no cotiza en la divisa de Revolut.",
+        price:
+          "La cotización no corresponde a sus operaciones: probablemente es un bono o un certificado con el mismo nombre. Elija el que tenga un precio cercano.",
         unavailable: "El proveedor de cotizaciones no ha respondido. Inténtelo de nuevo.",
       },
       known: (n) => `Títulos asociados (${n})`,

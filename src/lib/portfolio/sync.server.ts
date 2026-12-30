@@ -9,6 +9,7 @@ import {
   computeBook,
   mondayOf,
   pastWeeks,
+  pricesFit,
   titleKey,
   valueBook,
   type Book,
@@ -154,8 +155,8 @@ async function americanPrice(symbol: string): Promise<{ price: number; pricedAt:
 }
 
 /** Reads the latest prices, and once for all the history of the stocks sold long ago. */
-async function refreshPrices(userId: string, since: string, book: Book) {
-  const open = new Set(book.open.map(titleKey));
+async function refreshPrices(userId: string, since: string, movements: Movement[]) {
+  const open = new Set(computeBook(movements).open.map(titleKey));
   const mappings = await loadMappings(userId);
   const wanted = mappings.filter(
     (row) => row.symbol && (open.has(titleKey(row)) || (row.closes as unknown[]).length === 0),
@@ -166,6 +167,11 @@ async function refreshPrices(userId: string, since: string, book: Book) {
       readHistory(symbol, since).catch(() => null),
       row.name ? null : readProfile(symbol).catch(() => null),
     ]);
+    // Another security under this symbol: no price is better than a wrong one.
+    if (history && !pricesFit(movements, row, history)) {
+      console.error("These prices do not match the trades", symbol);
+      return;
+    }
     const usable = history?.currency === row.currency ? history : null;
     const quote =
       usable ??
@@ -387,7 +393,7 @@ export async function syncPortfolio(userId: string): Promise<{ error: SheetFailu
   await refreshPrices(
     userId,
     new Date(Date.parse(since) - 14 * 86_400_000).toISOString(),
-    computeBook(movements),
+    movements,
   );
   await revalue(userId);
   const { error: doneError } = await supabaseAdmin
@@ -403,23 +409,17 @@ export async function associate(
   userId: string,
   title: Title,
   symbol: string,
-): Promise<{ error: "unknown" | "currency" | null }> {
-  const { data: first, error: firstError } = await supabaseAdmin
-    .from("portfolio_movements")
-    .select("occurred_at")
-    .eq("user_id", userId)
-    .not("occurred_at", "is", null)
-    .order("occurred_at")
-    .limit(1)
-    .maybeSingle();
-  if (firstError) throw firstError;
-  const since = Date.parse(first?.occurred_at ?? new Date().toISOString()) - 14 * 86_400_000;
+): Promise<{ error: "unknown" | "currency" | "price" | null }> {
+  const movements = await loadMovements(userId);
+  const first = movements.find((m) => m.occurred_at)?.occurred_at ?? new Date().toISOString();
+  const since = Date.parse(first) - 14 * 86_400_000;
   const [history, profile] = await Promise.all([
     readHistory(symbol, new Date(since).toISOString()),
     readProfile(symbol),
   ]);
   if (!history || !profile) return { error: "unknown" };
   if (history.currency !== title.currency) return { error: "currency" };
+  if (!pricesFit(movements, title, history)) return { error: "price" };
   const { data, error } = await supabaseAdmin
     .from("ticker_mapping")
     .update({
