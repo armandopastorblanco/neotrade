@@ -3,8 +3,46 @@
   "sdkVersion": "1.4.1",
   "workflowId": "envoi-alertes",
   "description": "Envoie les alertes du jour par e-mail et sur le téléphone, à l'heure choisie.",
-  "workflowVersion": "v1",
-  "triggers": [],
+  "workflowVersion": "v3",
+  "triggers": [
+    {
+      "id": "envoi-alertes-heure",
+      "schedule": {
+        "cadence": {
+          "weekly": {
+            "days": [
+              "WORKFLOW_MANIFEST_WEEKDAY_V1_TUESDAY",
+              "WORKFLOW_MANIFEST_WEEKDAY_V1_WEDNESDAY",
+              "WORKFLOW_MANIFEST_WEEKDAY_V1_THURSDAY",
+              "WORKFLOW_MANIFEST_WEEKDAY_V1_FRIDAY",
+              "WORKFLOW_MANIFEST_WEEKDAY_V1_SATURDAY"
+            ],
+            "hours": [
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22
+            ]
+          }
+        },
+        "timeZone": "Europe/Paris",
+        "enabled": true,
+        "overlapPolicy": "skip",
+        "input": {}
+      }
+    }
+  ],
   "graph": {
     "source": "inferred",
     "scope": "handler",
@@ -39,7 +77,7 @@
           "groupId": "people",
           "step": {
             "stepIdTemplate": "send-alerts-{userId}",
-            "description": "Envoie en un seul message les alertes datées du jour, et le mardi celles de dimanche et lundi.\n- Mesure le nombre de positions et l'exposition par secteur sur le portefeuille importé, ou sur le journal quand il n'y en a pas.\n- Commence par les problèmes sur les positions ouvertes, puis les actifs de la watchlist, puis les autres signaux.\n- Ne dépasse pas le nombre d'alertes par jour choisi dans les Réglages.\n- N'envoie rien quand il n'y a aucune alerte.\n- L'e-mail part de Lovable vers le propriétaire du projet, et seulement pour ses propres alertes.\n- La notification part vers chaque appareil où la personne l'a activée.",
+            "description": "Envoie en un seul message les alertes datées du jour, et le mardi celles de dimanche et lundi.\n- Mesure le nombre de positions et l'exposition par secteur sur le portefeuille importé, ou sur le journal quand il n'y en a pas.\n- Commence par les cartes de vente classées « Protection », puis les signaux que la personne a demandé à surveiller, puis les prises de bénéfices et les problèmes sur les positions ouvertes, les actifs de la watchlist, puis les autres signaux.\n- Ne dépasse pas le nombre d'alertes par jour choisi dans les Réglages.\n- N'envoie rien quand il n'y a aucune alerte.\n- L'e-mail part de Lovable vers le propriétaire du projet, et seulement pour ses propres alertes.\n- La notification part vers chaque appareil où la personne l'a activée.",
             "executionPolicy": {
               "maxAttempts": 1,
               "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_EXPONENTIAL",
@@ -64,6 +102,6 @@
     ],
     "diagnostics": []
   },
-  "current": false,
+  "current": true,
   "routePath": "/api/workflows"
 }

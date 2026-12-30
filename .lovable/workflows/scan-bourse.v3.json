@@ -1,0 +1,165 @@
+{
+  "manifestVersion": 1,
+  "sdkVersion": "1.4.1",
+  "workflowId": "scan-bourse",
+  "description": "Lit les cours quotidiens des actions de l'univers et publie les signaux d'achat et de vente.",
+  "workflowVersion": "v3",
+  "triggers": [
+    {
+      "id": "scan-bourse-matin",
+      "schedule": {
+        "cadence": {
+          "weekly": {
+            "days": [
+              "WORKFLOW_MANIFEST_WEEKDAY_V1_TUESDAY",
+              "WORKFLOW_MANIFEST_WEEKDAY_V1_WEDNESDAY",
+              "WORKFLOW_MANIFEST_WEEKDAY_V1_THURSDAY",
+              "WORKFLOW_MANIFEST_WEEKDAY_V1_FRIDAY",
+              "WORKFLOW_MANIFEST_WEEKDAY_V1_SATURDAY"
+            ],
+            "hours": [
+              7
+            ]
+          }
+        },
+        "timeZone": "Europe/Paris",
+        "enabled": true,
+        "overlapPolicy": "skip",
+        "input": {}
+      }
+    }
+  ],
+  "graph": {
+    "source": "inferred",
+    "scope": "handler",
+    "complete": true,
+    "nodes": [
+      {
+        "id": "node-0",
+        "label": "Charger l'univers",
+        "step": {
+          "stepId": "load-universe",
+          "description": "Lit la liste des titres à analyser et les Réglages de chaque personne, avec leur version.\n- Ajoute les titres hors de la liste pour lesquels une personne attend un signal, et ceux dont un signal trouvé pendant une analyse est encore actif.\n- Laisse de côté les places de cotation et les types d'actifs que personne n'a activés, sauf un titre dont un signal est encore actif.\n- Prend au plus 790 actions, pour rester sous la limite quotidienne de la formule gratuite de Twelve Data.\n- Clôture les signaux actifs des actions retirées de la liste.",
+          "executionPolicy": {
+            "maxAttempts": 3,
+            "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_FIXED",
+            "retryBaseMs": 5000,
+            "hasCustomShouldRetry": false
+          }
+        }
+      },
+      {
+        "id": "node-1",
+        "label": "Lire les indices",
+        "step": {
+          "stepId": "read-indices",
+          "description": "Lit les cours de chaque indice de référence, pour comparer sa dernière clôture à sa moyenne longue.\n- Utilise un fonds coté qui réplique l'indice, par exemple SPY pour le S&P 500.\n- Quand le filtre de tendance est actif, un indice sous sa moyenne ou illisible bloque les nouveaux signaux de ses titres.",
+          "executionPolicy": {
+            "maxAttempts": 3,
+            "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_FIXED",
+            "retryBaseMs": 61000,
+            "hasCustomShouldRetry": false
+          }
+        }
+      },
+      {
+        "id": "node-2",
+        "label": "Groupes de 8 actions",
+        "loop": {
+          "groupId": "stock-batches",
+          "step": {
+            "stepIdTemplate": "scan-batch-{batch.id}",
+            "description": "Lit au moins 250 jours de cours chez Twelve Data pour 8 actions au plus, puis applique les règles avec les Réglages de chaque personne.\n- Attend une minute avant chaque groupe pour respecter la limite de 8 lectures par minute.\n- N'utilise que des journées terminées, avec leur volume complet.\n- Clôture un signal actif quand son stop ou son objectif est atteint ; si les deux le sont le même jour, le stop compte.\n- Pour un titre hors de la liste, crée un signal seulement pour les personnes qui l'attendent.\n- Écarte les secteurs exclus, les capitalisations trop petites et les notes fondamentales sous le minimum choisi.\n- Garde un titre dont le secteur, la capitalisation ou la note est inconnu.\n- Relit les chiffres d'une société américaine chez Finnhub tous les 7 jours.\n- Note sur chaque opportunité la version des Réglages utilisée.\n- Garde seulement la cassure quand une action remplit les deux règles le même jour.\n- Ne crée pas un signal identique à un signal encore actif.\n- Ajoute la date des prochains résultats quand Finnhub la connaît, sans bloquer le signal.\n- Note sur la Watchlist pourquoi une action n'a pas pu être lue, puis passe à la suivante.\n- S'arrête si Twelve Data refuse la clé ou si la limite de crédits est atteinte.",
+            "executionPolicy": {
+              "maxAttempts": 3,
+              "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_FIXED",
+              "retryBaseMs": 5000,
+              "hasCustomShouldRetry": false,
+              "timeoutMs": 240000
+            }
+          }
+        }
+      },
+      {
+        "id": "node-3",
+        "label": "Sociétés européennes",
+        "loop": {
+          "groupId": "companies",
+          "step": {
+            "stepIdTemplate": "read-company-{company.id}",
+            "description": "Lit les chiffres d'une société européenne, pour lui donner une note.\n- Prend ses 4 derniers rapports annuels sur filings.xbrl.org, ou les chiffres de Yahoo quand elle n'y a aucun rapport.\n- Garde ces chiffres 90 jours, ou un seul jour si une source n'a pas répondu.\n- Passe après l'analyse des cours : la note sert aux signaux du lendemain et aux fiches.\n- Note un poste absent ou ambigu comme inconnu, sans jamais l'estimer.",
+            "executionPolicy": {
+              "maxAttempts": 1,
+              "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_EXPONENTIAL",
+              "retryBaseMs": 500,
+              "hasCustomShouldRetry": false,
+              "timeoutMs": 240000
+            }
+          }
+        }
+      },
+      {
+        "id": "node-4",
+        "label": "Trouver les portefeuilles",
+        "step": {
+          "stepId": "find-holders",
+          "description": "Cherche les personnes dont le portefeuille a déjà été importé.",
+          "executionPolicy": {
+            "maxAttempts": 3,
+            "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_FIXED",
+            "retryBaseMs": 5000,
+            "hasCustomShouldRetry": false
+          }
+        }
+      },
+      {
+        "id": "node-5",
+        "label": "Portefeuilles",
+        "loop": {
+          "groupId": "portfolios",
+          "step": {
+            "stepIdTemplate": "check-sales-{userId}",
+            "description": "Cherche les raisons de vendre chaque titre du portefeuille, avec les Réglages de la section Ventes.\n- Vérifie six signaux : stop touché, objectif atteint, tendance cassée, valorisation tendue, position trop lourde, fondamentaux dégradés.\n- Prend les cours que le scan vient de lire, ou ceux de Yahoo pour les autres titres.\n- Garde une seule carte par titre, avec tous ses signaux, et la retire quand il n'en reste aucun.\n- Ne montre pas de nouveau un signal ignoré ou déjà suivi d'une vente, tant qu'il n'a pas disparu.\n- Laisse la carte telle quelle quand les cours récents d'un titre sont illisibles.",
+            "executionPolicy": {
+              "maxAttempts": 3,
+              "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_FIXED",
+              "retryBaseMs": 30000,
+              "hasCustomShouldRetry": false,
+              "timeoutMs": 240000
+            }
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "source": "node-0",
+        "target": "node-1",
+        "order": {}
+      },
+      {
+        "source": "node-1",
+        "target": "node-2",
+        "order": {}
+      },
+      {
+        "source": "node-2",
+        "target": "node-3",
+        "order": {}
+      },
+      {
+        "source": "node-3",
+        "target": "node-4",
+        "order": {}
+      },
+      {
+        "source": "node-4",
+        "target": "node-5",
+        "order": {}
+      }
+    ],
+    "diagnostics": []
+  },
+  "current": true,
+  "routePath": "/api/workflows"
+}
