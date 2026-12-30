@@ -173,14 +173,14 @@ function CalculatorPage() {
       <PageHeader
         title={m.meta.calculator.title}
         description={
-          search.actif ? m.calculator.fromOpportunity(search.actif) : m.calculator.description
+          search.opportunite ? m.calculator.fromOpportunity(search.actif ?? "") : m.calculator.description
         }
       />
       <div className="grid gap-6 lg:grid-cols-2 lg:gap-10">
         <form className="space-y-5" onSubmit={(e) => e.preventDefault()} noValidate>
           <div className="space-y-2">
             <Label htmlFor="calculator-asset">{m.calculator.orderAsset}</Label>
-            <Select value={search.actif || undefined} onValueChange={chooseStock}>
+            <Select value={search.actif ?? ""} onValueChange={chooseStock}>
               <SelectTrigger id="calculator-asset">
                 <SelectValue placeholder={m.calculator.chooseAsset} />
               </SelectTrigger>
