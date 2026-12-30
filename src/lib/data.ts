@@ -298,7 +298,14 @@ export const isAdminQuery = queryOptions({
 export type UniverseStock = Tables<"universe">;
 export type UniverseInput = Pick<
   UniverseStock,
-  "symbol" | "name" | "exchange" | "currency" | "benchmark" | "asset_type" | "lei"
+  | "symbol"
+  | "name"
+  | "exchange"
+  | "currency"
+  | "benchmark"
+  | "asset_type"
+  | "lei"
+  | "symbole_tradingview"
 >;
 
 export const universeQuery = queryOptions({
@@ -316,12 +323,19 @@ export const universeQuery = queryOptions({
 });
 
 /** Saves a stock and returns its id. */
-export async function saveUniverseStock(input: { id: string | null; values: UniverseInput }) {
-  // The last reading belongs to the previous symbol, so a change clears it.
+export async function saveUniverseStock(input: {
+  id: string | null;
+  values: UniverseInput;
+  /** The same stock on the same market: what the last scan said of it still holds. */
+  isSameListing?: boolean;
+}) {
   const { data, error } = input.id
     ? await supabase
         .from("universe")
-        .update({ ...input.values, last_error: null, last_bar_on: null })
+        .update({
+          ...input.values,
+          ...(!input.isSameListing && { last_error: null, last_bar_on: null }),
+        })
         .eq("id", input.id)
         .select("id")
         .single()
@@ -395,6 +409,55 @@ export const portfolioQuery = queryOptions({
     };
   },
 });
+
+/** Charts depend on the settings, the portfolio and the scanned list: one key to refresh them. */
+export const chartKey = ["chart"] as const;
+
+/** Stops and targets typed on held stocks, with the opening day of the position they are for. */
+export const positionLevelsQuery = queryOptions({
+  queryKey: ["position-levels"],
+  queryFn: async () => {
+    const [stops, targets] = await Promise.all([
+      supabase.from("position_stops").select("ticker, currency, opened_on, stop_price").limit(1000),
+      supabase
+        .from("position_targets")
+        .select("ticker, currency, opened_on, target_price")
+        .limit(1000),
+    ]);
+    if (stops.error) throw stops.error;
+    if (targets.error) throw targets.error;
+    return { stops: stops.data, targets: targets.data };
+  },
+});
+
+export type PositionLevels = Awaited<ReturnType<NonNullable<typeof positionLevelsQuery.queryFn>>>;
+
+/** Saves the stop or the target of a position, or removes it when the price is null. */
+export async function savePositionLevel({
+  kind,
+  position: { ticker, currency, openedOn },
+  price,
+}: {
+  kind: "stop" | "target";
+  position: { ticker: string; currency: string; openedOn: string };
+  price: number | null;
+}) {
+  const row = { ticker, currency, opened_on: openedOn, updated_at: new Date().toISOString() };
+  const options = { onConflict: "user_id,ticker,currency" };
+  if (kind === "target") {
+    // An empty target stays saved: the one of the opportunity must not come back on its own.
+    const { error } = await supabase
+      .from("position_targets")
+      .upsert({ ...row, target_price: price }, options);
+    if (error) throw error;
+    return;
+  }
+  const { error } =
+    price === null
+      ? await supabase.from("position_stops").delete().eq("ticker", ticker).eq("currency", currency)
+      : await supabase.from("position_stops").upsert({ ...row, stop_price: price }, options);
+  if (error) throw error;
+}
 
 export interface HeldStock {
   ticker: string;
@@ -501,9 +564,13 @@ export const holdingRatingsQuery = queryOptions({
 /** After a sync or an association, every page that uses the portfolio reads it again. */
 export const refreshPortfolio = (queryClient: QueryClient) =>
   Promise.all(
-    [portfolioQuery, holdingsQuery, holdingRatingsQuery, settingsQuery].map(({ queryKey }) =>
-      queryClient.invalidateQueries({ queryKey }),
-    ),
+    [
+      portfolioQuery.queryKey,
+      holdingsQuery.queryKey,
+      holdingRatingsQuery.queryKey,
+      settingsQuery.queryKey,
+      chartKey,
+    ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
   );
 
 /** The calculator asks for the rate when this one is null. */

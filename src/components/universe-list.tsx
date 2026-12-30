@@ -4,6 +4,7 @@ import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
+import { ChartButton } from "@/components/chart-button";
 import { Choice, TextField } from "@/components/fields";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  chartKey,
   isAdminQuery,
   opportunitiesQuery,
   removeUniverseStock,
@@ -29,11 +31,13 @@ import {
   universeQuery,
   type UniverseStock,
 } from "@/lib/data";
+import { finnhubSymbol } from "@/lib/finnhub-symbol";
 import { formatDate } from "@/lib/format";
 import { fillLei } from "@/lib/fundamentals.functions";
 import { getMessages, useI18n } from "@/lib/i18n";
 import { BENCHMARKS, exchangeLabel, EXCHANGES } from "@/lib/scan/exchanges";
 import { syncUniverseStock } from "@/lib/scan/scan.functions";
+import { TRADINGVIEW_PATTERN, tradingViewSymbol } from "@/lib/tradingview";
 
 type MarketKey = "us" | "europe";
 type EditTarget = UniverseStock | { market: MarketKey } | null;
@@ -63,6 +67,7 @@ export function UniverseList() {
       setSyncingIds((prev) => new Set(prev).add(stock.id));
     },
     onSuccess: async (result, stock) => {
+      queryClient.removeQueries({ queryKey: chartKey });
       await Promise.all([
         refresh(),
         queryClient.invalidateQueries({ queryKey: opportunitiesQuery.queryKey }),
@@ -94,6 +99,7 @@ export function UniverseList() {
     onSuccess: async (_, stock) => {
       await refresh();
       const { symbol, name, exchange, currency, benchmark, asset_type, lei } = stock;
+      const { symbole_tradingview } = stock;
       toast(getMessages().universe.removed(symbol), {
         action: {
           label: getMessages().common.cancel,
@@ -101,7 +107,16 @@ export function UniverseList() {
             restore.mutate(
               {
                 id: null,
-                values: { symbol, name, exchange, currency, benchmark, asset_type, lei },
+                values: {
+                  symbol,
+                  name,
+                  exchange,
+                  currency,
+                  benchmark,
+                  asset_type,
+                  lei,
+                  symbole_tradingview,
+                },
               },
               { onError: () => toast.error(getMessages().universe.restoreFailed(symbol)) },
             ),
@@ -112,7 +127,11 @@ export function UniverseList() {
   });
 
   const groups = [
-    { market: "us" as const, label: m.universe.us, list: stocks.filter((s) => s.currency === "USD") },
+    {
+      market: "us" as const,
+      label: m.universe.us,
+      list: stocks.filter((s) => s.currency === "USD"),
+    },
     {
       market: "europe" as const,
       label: m.universe.europe,
@@ -147,67 +166,83 @@ export function UniverseList() {
                 {group.list.map((stock) => {
                   const isSyncing = syncingIds.has(stock.id);
                   return (
-                  <li
-                    key={stock.id}
-                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2.5"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate">
-                        <span className="font-bold">{stock.symbol}</span> {stock.name}
-                      </p>
-                      <p className="text-sm text-muted-foreground">
-                        {stock.asset_type === "etf" && `${m.assetType.etf}, `}
-                        {exchangeLabel(stock.exchange)}, {stock.currency}, {stock.benchmark}
-                      </p>
-                      {stock.lei && (
-                        <p className="text-xs text-muted-foreground">LEI {stock.lei}</p>
-                      )}
-                      {stock.last_error ? (
-                        <p className="text-sm text-loss">
-                          {m.universe.problems[stock.last_error] ?? m.universe.failed}
+                    <li
+                      key={stock.id}
+                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate">
+                          <span className="font-bold">{stock.symbol}</span> {stock.name}
                         </p>
-                      ) : (
-                        stock.last_bar_on && (
-                          <p className="text-xs text-muted-foreground">
-                            {m.universe.readOn(formatDate(stock.last_bar_on))}
+                        <p className="text-sm text-muted-foreground">
+                          {stock.asset_type === "etf" && `${m.assetType.etf}, `}
+                          {exchangeLabel(stock.exchange)}, {stock.currency}, {stock.benchmark}
+                        </p>
+                        {stock.symbole_tradingview && (
+                          <p className="truncate text-xs text-muted-foreground">
+                            TradingView {stock.symbole_tradingview}
                           </p>
-                        )
-                      )}
-                    </div>
-                    {isAdmin && (
-                      <div className="flex items-center">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          aria-label={m.universe.sync(stock.symbol)}
-                          title={m.universe.sync(stock.symbol)}
-                          disabled={isSyncing}
-                          onClick={() => sync.mutate(stock)}
-                          className="px-2 text-muted-foreground"
-                        >
-                          <RefreshCw className={isSyncing ? "animate-spin text-primary" : ""} />
-                          <span className="sr-only sm:not-sr-only">{m.universe.syncShort}</span>
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={m.universe.edit(stock.symbol)}
-                          onClick={() => setEditing(stock)}
-                        >
-                          <Pencil className="text-muted-foreground" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={m.universe.remove(stock.symbol)}
-                          disabled={remove.isPending}
-                          onClick={() => remove.mutate(stock)}
-                        >
-                          <Trash2 className="text-muted-foreground" />
-                        </Button>
+                        )}
+                        {stock.lei && (
+                          <p className="text-xs text-muted-foreground">LEI {stock.lei}</p>
+                        )}
+                        {stock.last_error ? (
+                          <p className="text-sm text-loss">
+                            {m.universe.problems[stock.last_error] ?? m.universe.failed}
+                          </p>
+                        ) : (
+                          stock.last_bar_on && (
+                            <p className="text-xs text-muted-foreground">
+                              {m.universe.readOn(formatDate(stock.last_bar_on))}
+                            </p>
+                          )
+                        )}
                       </div>
-                    )}
-                  </li>
+                      <div className="flex items-center">
+                        <ChartButton
+                          iconOnly
+                          stock={{
+                            symbol: finnhubSymbol(stock.symbol, stock.exchange),
+                            name: stock.name,
+                            type: stock.asset_type === "etf" ? "etf" : "action",
+                            currency: stock.currency,
+                          }}
+                        />
+                        {isAdmin && (
+                          <>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              aria-label={m.universe.sync(stock.symbol)}
+                              title={m.universe.sync(stock.symbol)}
+                              disabled={isSyncing}
+                              onClick={() => sync.mutate(stock)}
+                              className="px-2 text-muted-foreground"
+                            >
+                              <RefreshCw className={isSyncing ? "animate-spin text-primary" : ""} />
+                              <span className="sr-only sm:not-sr-only">{m.universe.syncShort}</span>
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={m.universe.edit(stock.symbol)}
+                              onClick={() => setEditing(stock)}
+                            >
+                              <Pencil className="text-muted-foreground" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={m.universe.remove(stock.symbol)}
+                              disabled={remove.isPending}
+                              onClick={() => remove.mutate(stock)}
+                            >
+                              <Trash2 className="text-muted-foreground" />
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </li>
                   );
                 })}
               </ul>
@@ -255,7 +290,14 @@ function StockForm({
   const [type, setType] = useState<"action" | "etf">(
     stock?.asset_type === "etf" ? "etf" : "action",
   );
-  const [errors, setErrors] = useState<{ symbol?: string; name?: string }>({});
+  const cleanSymbol = symbol.trim().toUpperCase();
+  const defaultChart = cleanSymbol && tradingViewSymbol(cleanSymbol, exchange);
+  /** Null while it follows the symbol and the exchange. */
+  const [chart, setChart] = useState<string | null>(() => {
+    const saved = stock?.symbole_tradingview ?? null;
+    return stock && saved === tradingViewSymbol(stock.symbol, stock.exchange) ? null : saved;
+  });
+  const [errors, setErrors] = useState<{ symbol?: string; name?: string; chart?: string }>({});
   const currency = EXCHANGES[exchange]?.currency ?? stock?.currency ?? "EUR";
 
   const findLei = useServerFn(fillLei);
@@ -263,6 +305,7 @@ function StockForm({
     mutationFn: saveUniverseStock,
     onSuccess: async (id, { values }) => {
       const refresh = () => queryClient.invalidateQueries({ queryKey: universeQuery.queryKey });
+      queryClient.removeQueries({ queryKey: chartKey });
       await refresh();
       toast.success(getMessages().universe.saved(values.symbol));
       onDone();
@@ -283,26 +326,31 @@ function StockForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const clean = symbol.trim().toUpperCase();
-    const badSymbol = !/^[A-Z0-9.-]{1,20}$/.test(clean);
+    const badSymbol = !/^[A-Z0-9.-]{1,20}$/.test(cleanSymbol);
+    // An emptied field means the default again.
+    const chartSymbol = chart?.trim().toUpperCase() || defaultChart;
+    const badChart = !badSymbol && !TRADINGVIEW_PATTERN.test(chartSymbol);
     setErrors({
       ...(badSymbol && { symbol: m.universe.badSymbol }),
       ...(!name.trim() && { name: m.universe.needName }),
+      ...(badChart && { chart: m.universe.badTradingView }),
     });
-    if (badSymbol || !name.trim()) return;
+    if (badSymbol || badChart || !name.trim()) return;
     // The LEI belongs to one company: another name or symbol needs a new search.
-    const isSameStock =
-      stock?.symbol === clean && stock.name === name.trim() && stock.exchange === exchange;
+    const isSameListing = stock?.symbol === cleanSymbol && stock.exchange === exchange;
+    const isSameStock = isSameListing && stock.name === name.trim();
     save.mutate({
       id: stock?.id ?? null,
+      isSameListing,
       values: {
-        symbol: clean,
+        symbol: cleanSymbol,
         name: name.trim(),
         exchange,
         currency,
         benchmark,
         asset_type: type,
         lei: isSameStock ? stock.lei : null,
+        symbole_tradingview: chartSymbol,
       },
     });
   }
@@ -372,6 +420,16 @@ function StockForm({
           </SelectContent>
         </Select>
       </div>
+      <TextField
+        label={m.universe.tradingView}
+        hint={m.universe.tradingViewHint}
+        maxLength={51}
+        autoCapitalize="characters"
+        autoComplete="off"
+        value={chart ?? defaultChart}
+        onChange={setChart}
+        error={errors.chart}
+      />
       <Button type="submit" className="w-full" disabled={save.isPending}>
         {save.isPending ? m.common.saving : m.common.save}
       </Button>

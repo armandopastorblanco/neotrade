@@ -1,10 +1,14 @@
 import { Link } from "@tanstack/react-router";
 
-import { TitleName, tone, type MappingsByKey } from "@/components/portfolio/shared";
+import { ChartButton } from "@/components/chart-button";
+import { PositionLevel } from "@/components/portfolio/position-level";
+import { nameOf, TitleName, tone, type MappingsByKey } from "@/components/portfolio/shared";
 import { Stars } from "@/components/stars";
+import type { Opportunity, PositionLevels } from "@/lib/data";
 import { formatDate, formatMoney, formatNumber, formatPercent, formatPrice } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { titleKey, type ValuedPosition } from "@/lib/portfolio/compute";
+import { positionTarget } from "@/lib/portfolio/targets";
 
 type Ratings = Record<string, { stars: number; symbol: string }>;
 
@@ -16,10 +20,14 @@ export function PositionList({
   positions,
   byKey,
   ratings,
+  levels,
+  opportunities,
 }: {
   positions: ValuedPosition[];
   byKey: MappingsByKey;
   ratings: Ratings;
+  levels: PositionLevels;
+  opportunities: Opportunity[];
 }) {
   const { m } = useI18n();
   const t = m.portfolio.position;
@@ -33,7 +41,11 @@ export function PositionList({
       cost: formatPrice(p.averageCost, p.currency),
       price:
         p.price === null ? (
-          <Link to="." search={(prev) => ({ ...prev, onglet: "import" })} className="text-primary underline">
+          <Link
+            to="."
+            search={(prev) => ({ ...prev, onglet: "import" })}
+            className="text-primary underline"
+          >
             {t.noPrice}
           </Link>
         ) : (
@@ -70,6 +82,42 @@ export function PositionList({
       ),
     };
   };
+  const followed = opportunities.filter((o) => o.status === "suivie");
+  const actions = (p: ValuedPosition) => {
+    const mapping = byKey.get(titleKey(p));
+    const stop =
+      levels.stops.find(
+        (s) => s.ticker === p.ticker && s.currency === p.currency && s.opened_on === p.openedOn,
+      )?.stop_price ?? null;
+    const target = positionTarget(
+      { ...p, symbol: mapping?.symbol ?? null, name: mapping?.name ?? null },
+      levels.targets,
+      followed,
+    );
+    return (
+      <div className="flex flex-wrap gap-2">
+        {mapping?.symbol && (
+          <ChartButton
+            size="sm"
+            stock={{
+              symbol: mapping.symbol,
+              name: mapping.name,
+              type: "action",
+              currency: p.currency,
+            }}
+          />
+        )}
+        <PositionLevel kind="stop" position={p} name={nameOf(byKey, p)} value={stop} />
+        <PositionLevel
+          kind="target"
+          position={p}
+          name={nameOf(byKey, p)}
+          value={target?.price ?? null}
+          fromOpportunity={target?.from === "opportunity"}
+        />
+      </div>
+    );
+  };
   const columns = [
     "quantity",
     "cost",
@@ -103,6 +151,7 @@ export function PositionList({
                   ),
                 )}
               </dl>
+              <div className="mt-3">{actions(p)}</div>
             </li>
           );
         })}
@@ -122,18 +171,18 @@ export function PositionList({
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y">
-            {positions.map((p) => {
-              const c = cells(p);
-              return (
-                <tr key={titleKey(p)} className="align-top">
-                  <th scope="row" className="max-w-52 py-3 pr-4 text-left font-normal">
+          {positions.map((p) => {
+            const c = cells(p);
+            return (
+              <tbody key={titleKey(p)} className="border-b">
+                <tr className="align-top">
+                  <th scope="row" className="max-w-52 pt-3 pr-4 text-left font-normal">
                     <TitleName byKey={byKey} title={p} note={t.since(formatDate(p.openedOn))} />
                   </th>
                   {columns.map((key) => (
                     <td
                       key={key}
-                      className={`px-2 py-3 text-right whitespace-nowrap ${
+                      className={`px-2 pt-3 text-right whitespace-nowrap ${
                         key === "value" || key === "gain" ? "font-semibold" : ""
                       }`}
                     >
@@ -141,9 +190,14 @@ export function PositionList({
                     </td>
                   ))}
                 </tr>
-              );
-            })}
-          </tbody>
+                <tr>
+                  <td colSpan={columns.length + 1} className="pt-2 pb-3">
+                    {actions(p)}
+                  </td>
+                </tr>
+              </tbody>
+            );
+          })}
         </table>
       </div>
     </>

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { ChartButton } from "@/components/chart-button";
 import { DirectionTag } from "@/components/direction-tag";
 import { PriceLadder } from "@/components/price-ladder";
 import { Stars } from "@/components/stars";
@@ -253,6 +254,17 @@ export function OpportunityCard({
           </div>
           <div className="mt-2 flex flex-col gap-2">
             <CalculateButton opportunity={o} />
+            {place === "list" && (
+              <ChartButton
+                isExample={o.signal_type === null}
+                stock={{
+                  symbol: finnhubSymbol(o.symbol, o.exchange),
+                  name: o.name,
+                  type: o.asset_type,
+                  currency: o.currency,
+                }}
+              />
+            )}
             {o.asset_type === "action" && place === "list" && (
               <Button asChild variant="outline">
                 <Link

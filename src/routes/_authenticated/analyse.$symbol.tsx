@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
+import { ChartButton } from "@/components/chart-button";
 import { PageHeader } from "@/components/page-header";
 import {
   CurrentRecommendation,
@@ -141,22 +142,27 @@ function AnalysisPage() {
         title={report.name}
         description={[report.symbol, report.sector].filter(Boolean).join(", ")}
         action={
-          <Button
-            variant="outline"
-            disabled={refresh.isPending}
-            onClick={() => {
-              refresh.mutate(undefined, {
-                onSuccess: (answer) => {
-                  if (answer.error !== null) return;
-                  // Leaves a past analysis for the new one, but not the history.
-                  void navigate({ to: ".", search: ({ fiche: _, ...prev }) => prev });
-                },
-              });
-            }}
-          >
-            <RefreshCw className={refresh.isPending ? "animate-spin" : ""} />
-            {refresh.isPending ? m.fundamentals.refreshing : m.fundamentals.refresh}
-          </Button>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <ChartButton
+              stock={{ symbol: report.symbol, name: report.name, type: "action", currency: null }}
+            />
+            <Button
+              variant="outline"
+              disabled={refresh.isPending}
+              onClick={() => {
+                refresh.mutate(undefined, {
+                  onSuccess: (answer) => {
+                    if (answer.error !== null) return;
+                    // Leaves a past analysis for the new one, but not the history.
+                    void navigate({ to: ".", search: ({ fiche: _, ...prev }) => prev });
+                  },
+                });
+              }}
+            >
+              <RefreshCw className={refresh.isPending ? "animate-spin" : ""} />
+              {refresh.isPending ? m.fundamentals.refreshing : m.fundamentals.refresh}
+            </Button>
+          </div>
         }
       />
       <Tabs

@@ -1,6 +1,7 @@
 import type { Criterion, NotRated, ReportFailure } from "@/lib/fundamentals";
 import type { Channel, Profile } from "@/lib/preferences";
 import type { SheetFailure } from "@/lib/portfolio/report";
+import type { ChartLineKind, ChartPeriod } from "@/lib/scan/chart";
 import type { Blocked, CheckState, Checks, PriceProblem } from "@/lib/scan/recommendation";
 import type { Sector } from "@/lib/sectors";
 import type { AssetType, Direction, Emotion, OpportunityStatus, SignalType } from "@/lib/trading";
@@ -358,6 +359,11 @@ export const fr = {
     exchange: "Place de cotation",
     benchmark: "Indice de référence",
     type: "Type",
+    tradingView: "Symbole TradingView",
+    tradingViewHint:
+      "Forme PLACE:SYMBOLE, par exemple EURONEXT:MC. Videz le champ pour revenir au symbole proposé.",
+    badTradingView:
+      "Indiquez la place et le symbole séparés par deux-points, par exemple EURONEXT:MC.",
     edit: (symbol: string) => `Modifier ${symbol}`,
     sync: (symbol: string) => `Synchroniser ${symbol}`,
     syncShort: "Synchroniser",
@@ -389,6 +395,7 @@ export const fr = {
     max_sector_percent: "Exposition par secteur, au maximum",
     min_market_cap: "Capitalisation minimale",
     max_daily_alerts: "Alertes par jour, au maximum",
+    trailing_atr_multiple: "Stop suiveur (multiple d'ATR)",
     atr_multiple: "Distance du stop (multiple d'ATR)",
     volume_threshold: "Seuil de volume (multiple de la moyenne)",
     reward_multiple: "Objectif (multiple du risque)",
@@ -458,6 +465,10 @@ export const fr = {
     indexFilterHint: "Aucun signal quand l'indice est sous sa moyenne longue.",
     marketCapUnit: "Md",
     marketCapHint: "En milliards, dans la devise du titre. 0 pour ne rien filtrer.",
+    sales: "Ventes",
+    salesSummary: (atr: string) => `Stop suiveur à ${atr} ATR`,
+    salesHint:
+      "Sur un titre détenu, le stop suiveur vaut la plus haute clôture depuis l'achat, moins ce multiple d'ATR. Il monte mais ne redescend jamais. Un stop manuel plus haut, saisi dans le Portefeuille, s'applique à sa place.",
     fundamental: "Fondamental",
     minStars: "Note minimale",
     noMinStars: "Aucune",
@@ -512,6 +523,44 @@ export const fr = {
       failed: "L'aperçu n'a pas pu être calculé. Vous pouvez tout de même enregistrer.",
       back: "Continuer à modifier",
     },
+  },
+  chart: {
+    open: "Graphique",
+    openFor: (symbol: string) => `Graphique de ${symbol}`,
+    tabs: { levels: "Niveaux", technical: "Analyse technique" },
+    periodLabel: "Période affichée",
+    periods: { "3m": "3 mois", "6m": "6 mois", "1y": "1 an", all: "Tout" } as Record<
+      ChartPeriod,
+      string
+    >,
+    description: (name: string) => `Clôtures quotidiennes, moyennes mobiles et volume de ${name}.`,
+    close: "Clôture",
+    volume: "Volume",
+    average: (days: number) => `MM${days}`,
+    linesLabel: "Niveaux tracés",
+    lines: {
+      entry: "Entrée",
+      stop: "Stop",
+      target: "Objectif",
+      cost: "Prix de revient",
+      trailing: "Stop suiveur",
+      manualStop: "Stop manuel",
+      heldTarget: "Objectif de la position",
+    } as Record<ChartLineKind, string>,
+    noLines: "Aucun signal actif et titre non détenu : aucun niveau à tracer.",
+    working: "Lecture des cours…",
+    failed: "Le graphique n'a pas pu être chargé.",
+    lateAverage: (name: string, date: string) =>
+      `La ${name} commence le ${date}, faute de cours plus anciens.`,
+    noAverage: (name: string) => `Pas assez de cours pour tracer la ${name}.`,
+    belowStop: "La dernière clôture est sous le stop de votre position.",
+    heldSinceBefore: (date: string) =>
+      `Vous déteniez ce titre avant le ${date}, premier cours connu : le stop suiveur est calculé depuis cette date.`,
+    example: "Cette opportunité est un exemple fictif : ses niveaux ne sont pas tracés.",
+    openTradingView: "Ouvrir dans TradingView",
+    cannotShow: "TradingView ne peut pas afficher ce titre ici.",
+    noAnswer: "Le graphique TradingView ne s'est pas chargé.",
+    noSymbol: "Le symbole TradingView de ce titre n'est pas connu.",
   },
   recommendation: {
     title: "Recommandation",
@@ -740,6 +789,33 @@ export const fr = {
       historique: "Historique",
       dividendes: "Dividendes",
       import: "Import",
+    },
+    levels: {
+      stop: {
+        add: "Ajouter un stop",
+        current: (price: string) => `Stop ${price}`,
+        label: (name: string) => `Stop manuel de ${name}`,
+        text: "Il remplace le stop suiveur sur le graphique tant qu'il est plus haut que lui.",
+        price: "Prix du stop",
+        wrongSide: (price: string) => `Le stop doit être sous le cours actuel, ${price}.`,
+        remove: "Retirer le stop",
+        saved: "Stop enregistré",
+        removed: "Stop retiré",
+        failed: "Le stop n'a pas été enregistré. Réessayez.",
+      },
+      target: {
+        add: "Définir un objectif",
+        current: (price: string) => `Objectif ${price}`,
+        label: (name: string) => `Objectif de ${name}`,
+        text: "Il est tracé sur le graphique du titre. Sans objectif, aucune ligne n'est tracée.",
+        price: "Prix de l'objectif",
+        wrongSide: (price: string) => `L'objectif doit être au-dessus du cours actuel, ${price}.`,
+        remove: "Retirer l'objectif",
+        saved: "Objectif enregistré",
+        removed: "Objectif retiré",
+        failed: "L'objectif n'a pas été enregistré. Réessayez.",
+      },
+      fromOpportunity: "Repris de l'opportunité que vous avez suivie. Vous pouvez le modifier.",
     },
     position: {
       title: "Titre",

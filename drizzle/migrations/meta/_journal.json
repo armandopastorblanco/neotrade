@@ -78,6 +78,27 @@
       "when": 1798643675797,
       "tag": "0010_add_analysis_history",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798645783841,
+      "tag": "0011_add_tradingview_symbol",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798645947730,
+      "tag": "0012_add_trailing_stop",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798646148292,
+      "tag": "0013_add_position_targets",
+      "breakpoints": true
     }
   ]
 }

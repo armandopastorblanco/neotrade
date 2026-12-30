@@ -42,7 +42,7 @@ import {
 
 const DAY = 86_400_000;
 /** Longer than any public holiday: such prices say nothing about today. */
-const STALE_DAYS = 7;
+export const STALE_DAYS = 7;
 /** A short history is not worth reading again right away. */
 const RETRY_MS = 10 * 60_000;
 
@@ -65,8 +65,8 @@ async function americanExchange(symbol: string): Promise<string | null> {
 }
 
 /** The stock in the scanned list, or described from its symbol. Null on an unread market. */
-async function findStock(
-  { symbol, name }: Analysed,
+export async function findStock(
+  { symbol, name }: Pick<Analysed, "symbol" | "name">,
   userId: string,
 ): Promise<{ stock: Stock; scanned: boolean } | null> {
   const listed = splitSymbol(symbol);
@@ -100,6 +100,21 @@ async function findStock(
   };
 }
 
+/** A new reading at the source the scan uses. Saves nothing. */
+export async function readBars(
+  stock: { symbol: string; exchange: string; currency: string },
+  days: number,
+): Promise<{ bars: Bar[] } | { error: PriceProblem }> {
+  if (EXCHANGES[stock.exchange]?.currency === "USD" && !process.env["TWELVE_DATA_API_KEY"])
+    return { error: "key" };
+  try {
+    return await fetchDailyBars(stock, twelveDataKey(), days);
+  } catch (failure) {
+    if (failure instanceof TwelveDataStopped) return { error: failure.reason };
+    throw failure;
+  }
+}
+
 /** Prices read since this morning, or a new reading at the source the scan uses. */
 async function currentBars(
   stock: Stock,
@@ -119,16 +134,9 @@ async function currentBars(
     const isLong = bars.length >= needed || Date.now() - readAt.getTime() < RETRY_MS;
     if (isLong && readSinceMorning(readAt, new Date())) return { bars };
   }
-  if (EXCHANGES[stock.exchange]?.currency === "USD" && !process.env["TWELVE_DATA_API_KEY"])
-    return { error: "key" };
-  try {
-    const answer = await fetchDailyBars(stock, twelveDataKey(), days);
-    if ("bars" in answer) await saveBars(stock, answer.bars);
-    return answer;
-  } catch (failure) {
-    if (failure instanceof TwelveDataStopped) return { error: failure.reason };
-    throw failure;
-  }
+  const answer = await readBars(stock, days);
+  if ("bars" in answer) await saveBars(stock, answer.bars);
+  return answer;
 }
 
 async function activeSignals(stock: Stock, userId: string): Promise<OpportunityView[]> {

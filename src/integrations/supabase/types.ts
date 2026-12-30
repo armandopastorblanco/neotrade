@@ -442,6 +442,68 @@ export type Database = {
         }
         Relationships: []
       }
+      position_stops: {
+        Row: {
+          created_at: string
+          currency: string
+          opened_on: string
+          stop_price: number
+          ticker: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          currency: string
+          opened_on: string
+          stop_price: number
+          ticker: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          currency?: string
+          opened_on?: string
+          stop_price?: number
+          ticker?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      position_targets: {
+        Row: {
+          created_at: string
+          currency: string
+          opened_on: string
+          target_price: number | null
+          ticker: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          currency: string
+          opened_on: string
+          target_price?: number | null
+          ticker: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          currency?: string
+          opened_on?: string
+          target_price?: number | null
+          ticker?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       push_keys: {
         Row: {
           created_at: string
@@ -576,6 +638,7 @@ export type Database = {
           scan_crypto: boolean
           scan_exchanges: string[]
           short_average_days: number
+          trailing_atr_multiple: number
           user_id: string
           version: number
           volume_days: number
@@ -613,6 +676,7 @@ export type Database = {
           scan_crypto?: boolean
           scan_exchanges?: string[]
           short_average_days?: number
+          trailing_atr_multiple?: number
           user_id?: string
           version?: number
           volume_days?: number
@@ -649,6 +713,7 @@ export type Database = {
           scan_crypto?: boolean
           scan_exchanges?: string[]
           short_average_days?: number
+          trailing_atr_multiple?: number
           user_id?: string
           version?: number
           volume_days?: number
@@ -820,6 +885,7 @@ export type Database = {
           lei: string | null
           name: string
           symbol: string
+          symbole_tradingview: string | null
         }
         ComputedFields: never
         Insert: {
@@ -834,6 +900,7 @@ export type Database = {
           lei?: string | null
           name: string
           symbol: string
+          symbole_tradingview?: string | null
         }
         Update: {
           asset_type?: string
@@ -847,6 +914,7 @@ export type Database = {
           lei?: string | null
           name?: string
           symbol?: string
+          symbole_tradingview?: string | null
         }
         Relationships: []
       }

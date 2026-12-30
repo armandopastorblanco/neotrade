@@ -31,6 +31,7 @@ import type {
   RecommendationCard,
 } from "@/lib/scan/recommendation";
 import { riskReward } from "@/lib/trading";
+import { tradingViewSymbol } from "@/lib/tradingview";
 import { cn } from "@/lib/utils";
 
 /** A day inside a sentence, where "Today" and abbreviations read badly. */
@@ -299,7 +300,15 @@ function AddToScan({ symbol, listing }: { symbol: string; listing: Listing }) {
   const findLei = useServerFn(fillLei);
   const add = useMutation({
     mutationFn: () =>
-      saveUniverseStock({ id: null, values: { ...listing, asset_type: "action", lei: null } }),
+      saveUniverseStock({
+        id: null,
+        values: {
+          ...listing,
+          asset_type: "action",
+          lei: null,
+          symbole_tradingview: tradingViewSymbol(listing.symbol, listing.exchange),
+        },
+      }),
     onSuccess: async (id) => {
       update({ scanned: true });
       toast.success(getMessages().universe.saved(listing.symbol));

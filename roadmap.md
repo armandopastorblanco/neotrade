@@ -83,3 +83,12 @@
 - [x] Carte sous l'analyse : signal, aucun signal, cours indisponibles, copie du jour
 - [x] Titres hors univers, « Ajouter au scan quotidien », « M'alerter si un signal apparaît »
 - [ ] Publier : les alertes demandées et les titres hors univers sont suivis par le scan du matin après publication
+
+## Graphiques techniques
+
+- [x] Onglet « Niveaux » : clôtures, volume, MM50, MM200, niveaux du signal et de la position, périodes, attribution
+- [x] Onglet « Analyse technique » : widget TradingView, symbole modifiable dans l'univers, bouton « Ouvrir dans TradingView »
+- [x] Bouton « Graphique » : opportunités, Portefeuille, Watchlist, fiche ; plein écran sur mobile
+- [x] Stop suiveur : plus haute clôture depuis l'achat - 3 x ATR 14, multiple réglable dans Réglages, section Ventes
+- [x] Stop manuel sur une position du Portefeuille, prioritaire quand il est plus haut
+- [x] Objectif d'une position : saisi à la main dans le Portefeuille, repris de l'opportunité suivie par défaut, sinon « Définir un objectif » et aucune ligne

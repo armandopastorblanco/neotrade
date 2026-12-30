@@ -48,3 +48,4 @@ use the editor.
 - Annual reports are read as a stream (`src/lib/esef/facts.ts`) and their accounts shared in `annual_accounts`, written by the server only, because one report can weigh 30 MB and the site is often unreachable.
 
 - Portfolio parsing and weighted-average maths live in pure functions under `src/lib/portfolio/`, tested in `src/test/portfolio.test.ts`; only authenticated server functions and the weekly workflow write its owner-scoped tables, because the Sheet address must never reach the browser and each import must be idempotent.
+- Charts only read: `src/lib/scan/chart.server.ts` never saves prices or signals, because looking must not change a signal. Levels are pure in `src/lib/scan/chart.ts`.

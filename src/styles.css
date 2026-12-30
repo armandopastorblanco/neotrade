@@ -10,6 +10,8 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+/* A window with room for a dialog. A phone, even on its side, fills its screen instead. */
+@custom-variant roomy (@media (width >= 48rem) and (height >= 34rem));
 
 /*
  * Design system definition.
@@ -71,6 +73,7 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -116,6 +119,7 @@
   --chart-3: oklch(0.72 0.165 32);
   --chart-4: oklch(0.75 0.08 240);
   --chart-5: oklch(0.735 0.006 255);
+  --chart-6: oklch(0.76 0.12 310);
   --sidebar: oklch(0.35 0.006 255);
   --sidebar-foreground: oklch(0.955 0.004 255);
   --sidebar-primary: oklch(0.84514 0.06927 80.417);

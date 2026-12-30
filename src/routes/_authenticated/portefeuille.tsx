@@ -19,7 +19,14 @@ import { ValueChart } from "@/components/portfolio/value-chart";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/route-states";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { holdingRatingsQuery, isAdminQuery, portfolioQuery, refreshPortfolio } from "@/lib/data";
+import {
+  holdingRatingsQuery,
+  isAdminQuery,
+  opportunitiesQuery,
+  portfolioQuery,
+  positionLevelsQuery,
+  refreshPortfolio,
+} from "@/lib/data";
 import { formatDateTime } from "@/lib/format";
 import { getMessages, useI18n } from "@/lib/i18n";
 import { pageMeta } from "@/lib/page-meta";
@@ -38,6 +45,8 @@ export const Route = createFileRoute("/_authenticated/portefeuille")({
     Promise.all([
       queryClient.ensureQueryData(portfolioQuery),
       queryClient.ensureQueryData(holdingRatingsQuery),
+      queryClient.ensureQueryData(positionLevelsQuery),
+      queryClient.ensureQueryData(opportunitiesQuery),
       queryClient.ensureQueryData(isAdminQuery),
     ]),
   component: PortfolioPage,
@@ -52,8 +61,20 @@ function PortfolioPage() {
   const { m } = useI18n();
   const { onglet, periode } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const [{ data: portfolio }, { data: ratings }, { data: isOwner }] = useSuspenseQueries({
-    queries: [portfolioQuery, holdingRatingsQuery, isAdminQuery],
+  const [
+    { data: portfolio },
+    { data: ratings },
+    { data: isOwner },
+    { data: levels },
+    { data: opportunities },
+  ] = useSuspenseQueries({
+    queries: [
+      portfolioQuery,
+      holdingRatingsQuery,
+      isAdminQuery,
+      positionLevelsQuery,
+      opportunitiesQuery,
+    ],
   });
   const { sync, mappings, movements, snapshots } = portfolio;
 
@@ -166,7 +187,13 @@ function PortfolioPage() {
               ))}
             </TabsList>
             <TabsContent value="positions" className="mt-5 space-y-10">
-              <PositionList positions={valuation.positions} byKey={byKey} ratings={ratings} />
+              <PositionList
+                positions={valuation.positions}
+                byKey={byKey}
+                ratings={ratings}
+                levels={levels}
+                opportunities={opportunities}
+              />
               <BreakdownCharts
                 book={book}
                 valuation={valuation}

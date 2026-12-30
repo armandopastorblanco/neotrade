@@ -18,7 +18,7 @@ const firstWord = (name: string) =>
     .match(/[A-Z0-9]+/)?.[0];
 
 /** "Apple" is "Apple Inc.", and "LVMH" is "LVMH Moët Hennessy". */
-const looksLike = (a: string, b: string) =>
+export const looksLike = (a: string, b: string) =>
   isSameCompany(a, b) || (firstWord(a) !== undefined && firstWord(a) === firstWord(b));
 
 /**

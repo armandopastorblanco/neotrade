@@ -1,5 +1,14 @@
 import { useMutation, useQueryClient, useSuspenseQueries } from "@tanstack/react-query";
-import { BellRing, ChartNoAxesColumn, Globe, RotateCcw, Scale, Shield, Signal } from "lucide-react";
+import {
+  BellRing,
+  ChartNoAxesColumn,
+  Globe,
+  HandCoins,
+  RotateCcw,
+  Scale,
+  Shield,
+  Signal,
+} from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -21,6 +30,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  chartKey,
   holdingsQuery,
   isAdminQuery,
   opportunitiesQuery,
@@ -66,6 +76,7 @@ const FIELDS: Record<string, (keyof Preferences)[]> = {
   reward: ["min_reward_risk", "reward_multiple", "atr_multiple"],
   markets: ["scan_exchanges"],
   signals: ["volume_threshold", "min_market_cap", ...ADVANCED],
+  sales: ["trailing_atr_multiple"],
   fundamental: ["min_stars", "fundamental_grid"],
   notifications: ["max_daily_alerts"],
 };
@@ -118,6 +129,7 @@ export function ControlCenter() {
       setForm((f) => ({ base: saved, draft: saved, round: f.round + 1 }));
       setPreviewing(false);
       toast.success(getMessages().settings.saved);
+      queryClient.removeQueries({ queryKey: chartKey });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: opportunitiesQuery.queryKey }),
         queryClient.invalidateQueries({ queryKey: ["fundamental-report"] }),
@@ -430,6 +442,15 @@ export function ControlCenter() {
               )}
             </div>
           </CollapsibleGroup>
+        </Section>
+
+        <Section
+          icon={HandCoins}
+          title={c.sales}
+          {...section("sales", c.salesSummary(shown(draft.trailing_atr_multiple)))}
+        >
+          <div className="grid gap-4 sm:grid-cols-2">{number("trailing_atr_multiple")}</div>
+          <p className="max-w-prose text-sm text-muted-foreground">{c.salesHint}</p>
         </Section>
 
         <Section

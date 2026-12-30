@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 
 import { AnalysisSearch } from "@/components/analysis-search";
+import { ChartButton } from "@/components/chart-button";
 import { Choice, TextField } from "@/components/fields";
 import { PageHeader } from "@/components/page-header";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/route-states";
@@ -124,7 +125,15 @@ function WatchedAssets() {
       // Funds and cryptocurrencies have no accounts to analyse.
       const analysis =
         item.asset_type === "action" ? analysisSymbol(item, reports, universe) : null;
-      return { ...item, analysis, report: reports.find((r) => r.symbol === analysis) ?? null };
+      return {
+        ...item,
+        analysis,
+        chart:
+          item.asset_type === "etf"
+            ? analysisSymbol(item, [], universe)
+            : (analysis ?? item.symbol),
+        report: reports.find((r) => r.symbol === analysis) ?? null,
+      };
     }),
     sort,
     ascending,
@@ -310,11 +319,19 @@ function WatchedAssets() {
                     ) : (
                       <Title item={item} />
                     )}
-                    {item.report ? (
-                      <LastScore report={item.report} />
-                    ) : (
-                      item.analysis && (
-                        <Button asChild size="sm" variant="outline" className="mt-2">
+                    {item.report && <LastScore report={item.report} />}
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <ChartButton
+                        size="sm"
+                        stock={{
+                          symbol: item.chart,
+                          name: item.name,
+                          type: item.asset_type,
+                          currency: null,
+                        }}
+                      />
+                      {!item.report && item.analysis && (
+                        <Button asChild size="sm" variant="outline">
                           <Link
                             to="/analyse/$symbol"
                             params={{ symbol: item.analysis }}
@@ -323,8 +340,8 @@ function WatchedAssets() {
                             <ChartNoAxesColumn /> {m.watchlist.analyse}
                           </Link>
                         </Button>
-                      )
-                    )}
+                      )}
+                    </div>
                   </div>
                   <span className="rounded-md bg-secondary px-2 py-1 text-xs font-semibold">
                     {m.assetType[item.asset_type]}

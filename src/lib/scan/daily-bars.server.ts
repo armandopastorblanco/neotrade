@@ -22,6 +22,7 @@ const chartSchema = z.object({
         z.object({
           meta: z.object({
             currency: z.string(),
+            longName: z.string().nullish(),
             gmtoffset: z.number(),
             exchangeTimezoneName: z.string().optional(),
           }),
@@ -37,13 +38,15 @@ const chartSchema = z.object({
 
 const round = (value: number) => Number(value.toFixed(4));
 
-/** Daily bars from Yahoo, which has no official API: complete days only, like Twelve Data. */
-async function fetchYahooBars(
-  stock: Stock,
+/**
+ * Daily bars from Yahoo, which has no official API: complete days only, like Twelve Data. The
+ * symbol is Yahoo's own, such as "MC.PA", and the name is the one Yahoo gives it.
+ */
+export async function fetchYahooBars(
+  { symbol, currency }: { symbol: string; currency: string },
   days: number,
   now: Date,
-): Promise<{ bars: Bar[] } | { error: ReadError }> {
-  const symbol = finnhubSymbol(stock.symbol, stock.exchange);
+): Promise<{ bars: Bar[]; name: string | null } | { error: ReadError }> {
   const end = Math.floor(now.getTime() / 1000);
   const params = new URLSearchParams({
     // Calendar days, with a margin for weekends and public holidays.
@@ -72,7 +75,7 @@ async function fetchYahooBars(
     console.error("Unexpected Yahoo answer", symbol);
     return { error: "unavailable" };
   }
-  if (chart.meta.currency !== stock.currency) return { error: "currency" };
+  if (chart.meta.currency !== currency) return { error: "currency" };
 
   const quote = chart.indicators.quote[0];
   const today = now.toLocaleDateString("sv-SE", {
@@ -97,7 +100,7 @@ async function fetchYahooBars(
     })
     .filter((bar) => bar.date < today)
     .slice(-days);
-  return bars.length > 0 ? { bars } : { error: "symbol" };
+  return bars.length > 0 ? { bars, name: chart.meta.longName ?? null } : { error: "symbol" };
 }
 
 /** Euro markets are read at Yahoo, which the Twelve Data plan does not cover; the rest stays. */
@@ -108,6 +111,10 @@ export async function fetchDailyBars(
   now = new Date(),
 ): Promise<{ bars: Bar[] } | { error: ReadError }> {
   return EXCHANGES[stock.exchange]?.currency === "EUR"
-    ? fetchYahooBars(stock, days, now)
+    ? fetchYahooBars(
+        { symbol: finnhubSymbol(stock.symbol, stock.exchange), currency: stock.currency },
+        days,
+        now,
+      )
     : fetchTwelveDataBars(stock, apiKey, days, now);
 }
