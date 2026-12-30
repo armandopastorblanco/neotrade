@@ -69,11 +69,29 @@
           "groupId": "stock-batches",
           "step": {
             "stepIdTemplate": "scan-batch-{batch.id}",
-            "description": "Lit au moins 250 jours de cours chez Twelve Data pour 8 actions au plus, puis applique les règles avec les Réglages de chaque personne.\n- Attend une minute avant chaque groupe pour respecter la limite de 8 lectures par minute.\n- N'utilise que des journées terminées, avec leur volume complet.\n- Clôture un signal actif quand son stop ou son objectif est atteint ; si les deux le sont le même jour, le stop compte.\n- Écarte les secteurs exclus, les capitalisations trop petites et les notes fondamentales sous le minimum choisi.\n- Garde un titre dont le secteur, la capitalisation ou la note est inconnu.\n- Relit les chiffres de la société chez Finnhub tous les 7 jours.\n- Note sur chaque opportunité la version des Réglages utilisée.\n- Garde seulement la cassure quand une action remplit les deux règles le même jour.\n- Ne crée pas un signal identique à un signal encore actif.\n- Ajoute la date des prochains résultats quand Finnhub la connaît, sans bloquer le signal.\n- Note sur la Watchlist pourquoi une action n'a pas pu être lue, puis passe à la suivante.\n- S'arrête si Twelve Data refuse la clé ou si la limite de crédits est atteinte.",
+            "description": "Lit au moins 250 jours de cours chez Twelve Data pour 8 actions au plus, puis applique les règles avec les Réglages de chaque personne.\n- Attend une minute avant chaque groupe pour respecter la limite de 8 lectures par minute.\n- N'utilise que des journées terminées, avec leur volume complet.\n- Clôture un signal actif quand son stop ou son objectif est atteint ; si les deux le sont le même jour, le stop compte.\n- Écarte les secteurs exclus, les capitalisations trop petites et les notes fondamentales sous le minimum choisi.\n- Garde un titre dont le secteur, la capitalisation ou la note est inconnu.\n- Relit les chiffres d'une société américaine chez Finnhub tous les 7 jours.\n- Note sur chaque opportunité la version des Réglages utilisée.\n- Garde seulement la cassure quand une action remplit les deux règles le même jour.\n- Ne crée pas un signal identique à un signal encore actif.\n- Ajoute la date des prochains résultats quand Finnhub la connaît, sans bloquer le signal.\n- Note sur la Watchlist pourquoi une action n'a pas pu être lue, puis passe à la suivante.\n- S'arrête si Twelve Data refuse la clé ou si la limite de crédits est atteinte.",
             "executionPolicy": {
               "maxAttempts": 3,
               "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_FIXED",
               "retryBaseMs": 5000,
+              "hasCustomShouldRetry": false,
+              "timeoutMs": 240000
+            }
+          }
+        }
+      },
+      {
+        "id": "node-3",
+        "label": "Sociétés européennes",
+        "loop": {
+          "groupId": "companies",
+          "step": {
+            "stepIdTemplate": "read-company-{company.id}",
+            "description": "Lit les chiffres d'une société européenne, pour lui donner une note.\n- Prend ses 4 derniers rapports annuels sur filings.xbrl.org, ou les chiffres de Yahoo quand elle n'y a aucun rapport.\n- Garde ces chiffres 90 jours, ou un seul jour si une source n'a pas répondu.\n- Passe après l'analyse des cours : la note sert aux signaux du lendemain et aux fiches.\n- Note un poste absent ou ambigu comme inconnu, sans jamais l'estimer.",
+            "executionPolicy": {
+              "maxAttempts": 1,
+              "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_EXPONENTIAL",
+              "retryBaseMs": 500,
               "hasCustomShouldRetry": false,
               "timeoutMs": 240000
             }
@@ -90,6 +108,11 @@
       {
         "source": "node-1",
         "target": "node-2",
+        "order": {}
+      },
+      {
+        "source": "node-2",
+        "target": "node-3",
         "order": {}
       }
     ],
