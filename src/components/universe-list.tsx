@@ -1,9 +1,10 @@
-import { useMutation, useQueryClient, useSuspenseQueries } from "@tanstack/react-query";
+import { useMutation, useQueryClient, useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
+import { StockSearch } from "@/components/analysis-search";
 import { ChartButton } from "@/components/chart-button";
 import { Choice, TextField } from "@/components/fields";
 import { Button } from "@/components/ui/button";
@@ -31,7 +32,7 @@ import {
   universeQuery,
   type UniverseStock,
 } from "@/lib/data";
-import { finnhubSymbol } from "@/lib/finnhub-symbol";
+import { finnhubSymbol, splitSymbol } from "@/lib/finnhub-symbol";
 import { formatDate } from "@/lib/format";
 import { fillLei } from "@/lib/fundamentals.functions";
 import { getMessages, useI18n } from "@/lib/i18n";
@@ -282,6 +283,7 @@ function StockForm({
 }) {
   const { m } = useI18n();
   const queryClient = useQueryClient();
+  const { data: listedStocks } = useSuspenseQuery(universeQuery);
   const defaults = MARKET_DEFAULTS[market ?? "us"];
   const [symbol, setSymbol] = useState(stock?.symbol ?? "");
   const [name, setName] = useState(stock?.name ?? "");
@@ -367,14 +369,32 @@ function StockForm({
           onChange={setSymbol}
           error={errors.symbol}
         />
-        <TextField
-          label={m.universe.name}
-          maxLength={80}
-          autoComplete="off"
-          value={name}
-          onChange={setName}
-          error={errors.name}
-        />
+        <div className="space-y-2">
+          <Label htmlFor="universe-name">{m.universe.name}</Label>
+          <StockSearch
+            id="universe-name"
+            inputLabel={m.universe.name}
+            value={name}
+            onValueChange={setName}
+            onSelect={(match) => {
+              const listed = splitSymbol(match.symbol);
+              const known = listedStocks.find(
+                (s) => finnhubSymbol(s.symbol, s.exchange) === match.symbol,
+              );
+              const nextExchange = known?.exchange ?? listed?.exchange ?? defaults.exchange;
+              setSymbol(known?.symbol ?? listed?.symbol ?? match.symbol);
+              setName(match.name);
+              setType(known?.asset_type === "etf" ? "etf" : "action");
+              setExchange(nextExchange);
+              setBenchmark(
+                known?.benchmark ?? EXCHANGES[nextExchange]?.benchmark ?? defaults.benchmark,
+              );
+              setChart(null);
+              setErrors({});
+            }}
+          />
+          {errors.name && <p className="text-sm text-loss">{errors.name}</p>}
+        </div>
       </div>
       <Choice
         label={m.universe.type}

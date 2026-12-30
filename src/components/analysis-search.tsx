@@ -81,7 +81,7 @@ export function StockSearch({
   const { m } = useI18n();
   const search = useServerFn(searchStocks);
   const [query, setQuery] = useState("");
-  const [dismissed, setDismissed] = useState(false);
+  const [dismissed, setDismissed] = useState(() => value.trim().length > 0);
   useEffect(() => {
     const timer = setTimeout(() => setQuery(value.trim()), TYPING_PAUSE_MS);
     return () => clearTimeout(timer);
