@@ -35,6 +35,22 @@ const closed = (exit: number, day: string) =>
   trade({ exit_price: exit, closed_on: `2026-02-${day}` });
 
 describe("ratio gains / pertes réalisés", () => {
+  it("calcule le ratio des moyennes indépendamment du nombre de ventes gagnantes", () => {
+    const stats = computeStats(
+      [closed(120, "01"), closed(110, "02"), closed(90, "03"), trade({})],
+      0,
+    );
+    expect(stats.averageGain).toBe(150);
+    expect(stats.averageLoss).toBe(-100);
+    expect(stats.payoffRatio).toBe(1.5);
+    expect(stats.profitFactor).toBe(3);
+  });
+  it("gère le ratio moyen sans ventes, sans pertes et sans gains", () => {
+    expect(computeStats([], 0).payoffRatio).toBeNull();
+    expect(computeStats([closed(110, "01")], 0).payoffRatio).toBe(Infinity);
+    expect(computeStats([closed(90, "01")], 0).payoffRatio).toBe(0);
+    expect(computeStats([closed(100, "01")], 0).payoffRatio).toBeNull();
+  });
   it("divise les gains cumulés par les pertes absolues, sans les positions ouvertes", () => {
     const stats = computeStats(
       [closed(120, "01"), closed(110, "02"), closed(90, "03"), trade({})],

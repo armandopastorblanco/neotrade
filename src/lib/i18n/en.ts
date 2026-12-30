@@ -178,8 +178,8 @@ export const en: Messages = {
     latentTotal: "Unrealized gain",
     latentNote: "Portfolio positions at the latest available prices.",
     latentMissing: "Unavailable: an open position is missing a price.",
-    profitFactor: "Realized profit factor",
-    profitFactorNote: "Total gains ÷ absolute total losses.",
+    profitFactor: "Average gain / average loss ratio",
+    profitFactorNote: "Average winning sale gain ÷ absolute average losing sale loss.",
     noRealizedLoss: "No losing sales: infinite ratio.",
     sheetHelp:
       "Your Google Sheet sales and open positions appear here read-only. Sale results use weighted-average cost, including fees. Statistics are in EUR; USD sales use their historical exchange rate.",

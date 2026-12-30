@@ -129,6 +129,8 @@ export interface TradeStats {
   realized: number;
   /** Gross winning results divided by absolute gross losing results. */
   profitFactor: number | null;
+  /** Mean winning result divided by the absolute mean losing result. */
+  payoffRatio: number | null;
   winRate: number | null;
   averageGain: number | null;
   averageLoss: number | null;
@@ -184,6 +186,12 @@ export function computeStats(trades: TradeLike[], startingCapital: number): Trad
     profitFactor:
       losses.length > 0
         ? wins.reduce((sum, p) => sum + p, 0) / -losses.reduce((sum, p) => sum + p, 0)
+        : wins.length > 0
+          ? Infinity
+          : null,
+    payoffRatio:
+      losses.length > 0
+        ? (average(wins) ?? 0) / -average(losses)!
         : wins.length > 0
           ? Infinity
           : null,

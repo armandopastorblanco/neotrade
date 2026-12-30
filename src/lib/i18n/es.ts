@@ -190,8 +190,9 @@ export const es: Messages = {
     latentTotal: "Ganancia latente",
     latentNote: "Posiciones de la cartera a los últimos precios disponibles.",
     latentMissing: "No disponible: falta el precio de una posición abierta.",
-    profitFactor: "Ratio de ganancias / pérdidas realizadas",
-    profitFactorNote: "Ganancias totales ÷ pérdidas totales en valor absoluto.",
+    profitFactor: "Ratio ganancia media / pérdida media",
+    profitFactorNote:
+      "Ganancia media de ventas ganadoras ÷ pérdida media de ventas perdedoras en valor absoluto.",
     noRealizedLoss: "Sin ventas perdedoras: ratio infinito.",
     sheetHelp:
       "Tus ventas y posiciones abiertas de Google Sheet aparecen aquí en modo de solo lectura. Los resultados usan el coste medio ponderado, incluidas las comisiones. Las estadísticas están en EUR; las ventas en USD usan el cambio de su fecha.",

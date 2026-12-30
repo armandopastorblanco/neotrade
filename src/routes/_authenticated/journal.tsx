@@ -162,16 +162,14 @@ function JournalPage() {
           <Stat
             label={m.journal.profitFactor}
             value={
-              stats.profitFactor === null
+              stats.payoffRatio === null
                 ? "–"
-                : Number.isFinite(stats.profitFactor)
-                  ? formatNumber(stats.profitFactor, 2)
+                : Number.isFinite(stats.payoffRatio)
+                  ? formatNumber(stats.payoffRatio, 2)
                   : "∞"
             }
             note={
-              stats.profitFactor === Infinity
-                ? m.journal.noRealizedLoss
-                : m.journal.profitFactorNote
+              stats.payoffRatio === Infinity ? m.journal.noRealizedLoss : m.journal.profitFactorNote
             }
           />
         </dl>
