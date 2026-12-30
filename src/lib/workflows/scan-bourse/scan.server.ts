@@ -299,6 +299,7 @@ async function scanStock(
   stock: Stock,
   index: Bar[] | null,
   { day, days, people }: Scan,
+  options?: { anyDay?: boolean },
 ): Promise<{ error: string | null; signals: number; lastBar?: string | undefined }> {
   const answer = await fetchDailyBars(stock, twelveDataKey(), days);
   if ("error" in answer) return { error: answer.error, signals: 0 };
@@ -317,7 +318,7 @@ async function scanStock(
 
   // A public holiday can leave Friday as the latest day: never republish its old signal Tuesday.
   const expectedDay = new Date(Date.parse(day) - DAY).toISOString().slice(0, 10);
-  if (lastBar !== expectedDay) return { error: null, signals: 0, lastBar };
+  if (!options?.anyDay && lastBar !== expectedDay) return { error: null, signals: 0, lastBar };
 
   let signals = 0;
   let earningsOn: string | null | undefined;
@@ -357,4 +358,80 @@ async function scanStock(
     if (!error) signals += 1;
   }
   return { error: null, signals, lastBar };
+}
+
+/** Manual sync for a single stock in the universe, runnable at any time. */
+export async function scanSingleStock(
+  id: string,
+): Promise<{ error: string | null; signals: number; lastBar: string | null }> {
+  const { day } = parisNow();
+  const [stockRes, settingsRes] = await Promise.all([
+    supabaseAdmin
+      .from("universe")
+      .select("id, symbol, name, exchange, currency, benchmark, asset_type, lei")
+      .eq("id", id)
+      .maybeSingle(),
+    supabaseAdmin.from("settings").select("*").order("user_id").limit(1000),
+  ]);
+  if (stockRes.error) throw stockRes.error;
+  if (settingsRes.error) throw settingsRes.error;
+  const stock = stockRes.data;
+  if (!stock) return { error: "symbol", signals: 0, lastBar: null };
+
+  const people = settingsRes.data.map((row) => ({
+    userId: row.user_id,
+    version: row.version,
+    preferences: readPreferences(row),
+  }));
+  const days = Math.max(250, ...people.map((p) => historyDays(p.preferences))) + REPLAY_DAYS;
+
+  let index: Bar[] | null = null;
+  const fund = BENCHMARKS[stock.benchmark];
+  if (fund) {
+    const { data: saved, error: savedError } = await supabaseAdmin
+      .from("market_data")
+      .select("bars, updated_at")
+      .eq("symbol", fund.symbol)
+      .eq("exchange", fund.exchange)
+      .maybeSingle();
+    if (savedError) throw savedError;
+    const freshToday = saved?.updated_at?.slice(0, 10) === day;
+    if (saved && freshToday) {
+      index = unpackBars(saved.bars);
+    } else {
+      try {
+        const answer = await fetchDailyBars(fund, twelveDataKey(), days);
+        if (!("error" in answer)) {
+          await saveBars(fund, answer.bars);
+          index = answer.bars;
+        } else if (saved) {
+          index = unpackBars(saved.bars);
+        }
+      } catch (failure) {
+        console.error("Benchmark read failed during manual sync", stock.benchmark, failure);
+        if (saved) index = unpackBars(saved.bars);
+      }
+    }
+  }
+
+  let result: { error: string | null; signals: number; lastBar?: string | undefined };
+  try {
+    result = await scanStock(
+      stock,
+      index,
+      { day, days, people, readable: index ? [stock.benchmark] : [] },
+      { anyDay: true },
+    );
+  } catch (failure) {
+    console.error("Manual stock sync failed", stock.symbol, failure);
+    result = { error: "unavailable", signals: 0 };
+  }
+
+  const { error: saveError } = await supabaseAdmin
+    .from("universe")
+    .update({ last_error: result.error, ...(result.lastBar && { last_bar_on: result.lastBar }) })
+    .eq("id", stock.id);
+  if (saveError) throw saveError;
+
+  return { error: result.error, signals: result.signals, lastBar: result.lastBar ?? null };
 }

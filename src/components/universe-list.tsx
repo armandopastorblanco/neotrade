@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, useSuspenseQueries } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/select";
 import {
   isAdminQuery,
+  opportunitiesQuery,
   removeUniverseStock,
   saveUniverseStock,
   universeQuery,
@@ -32,6 +33,15 @@ import { formatDate } from "@/lib/format";
 import { fillLei } from "@/lib/fundamentals.functions";
 import { getMessages, useI18n } from "@/lib/i18n";
 import { BENCHMARKS, exchangeLabel, EXCHANGES } from "@/lib/scan/exchanges";
+import { syncUniverseStock } from "@/lib/scan/scan.functions";
+
+type MarketKey = "us" | "europe";
+type EditTarget = UniverseStock | { market: MarketKey } | null;
+
+const MARKET_DEFAULTS: Record<MarketKey, { exchange: string; benchmark: string }> = {
+  us: { exchange: "XNAS", benchmark: "S&P 500" },
+  europe: { exchange: "XPAR", benchmark: "STOXX Europe 600" },
+};
 
 const isDuplicate = (error: unknown) =>
   typeof error === "object" && error !== null && "code" in error && error.code === "23505";
@@ -43,7 +53,40 @@ export function UniverseList() {
   });
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: universeQuery.queryKey });
-  const [editing, setEditing] = useState<UniverseStock | "new" | null>(null);
+  const [editing, setEditing] = useState<EditTarget>(null);
+  const [syncingIds, setSyncingIds] = useState<Set<string>>(() => new Set());
+
+  const runSync = useServerFn(syncUniverseStock);
+  const sync = useMutation({
+    mutationFn: (stock: UniverseStock) => runSync({ data: { id: stock.id } }),
+    onMutate: (stock) => {
+      setSyncingIds((prev) => new Set(prev).add(stock.id));
+    },
+    onSuccess: async (result, stock) => {
+      await Promise.all([
+        refresh(),
+        queryClient.invalidateQueries({ queryKey: opportunitiesQuery.queryKey }),
+      ]);
+      const texts = getMessages().universe;
+      if (result.error) {
+        toast.error(texts.problems[result.error] ?? texts.syncFailed(stock.symbol));
+      } else if (result.signals > 0) {
+        toast.success(texts.syncedWithSignal(stock.symbol));
+      } else {
+        toast.success(
+          texts.synced(stock.symbol, result.lastBar ? formatDate(result.lastBar) : null),
+        );
+      }
+    },
+    onError: (_, stock) => toast.error(getMessages().universe.syncFailed(stock.symbol)),
+    onSettled: (_, __, stock) => {
+      setSyncingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(stock.id);
+        return next;
+      });
+    },
+  });
 
   const restore = useMutation({ mutationFn: saveUniverseStock, onSuccess: refresh });
   const remove = useMutation({
@@ -69,31 +112,41 @@ export function UniverseList() {
   });
 
   const groups = [
-    { label: m.universe.us, list: stocks.filter((s) => s.currency === "USD") },
-    { label: m.universe.europe, list: stocks.filter((s) => s.currency !== "USD") },
-  ].filter((group) => group.list.length > 0);
+    { market: "us" as const, label: m.universe.us, list: stocks.filter((s) => s.currency === "USD") },
+    {
+      market: "europe" as const,
+      label: m.universe.europe,
+      list: stocks.filter((s) => s.currency !== "USD"),
+    },
+  ];
 
   return (
     <>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <p className="max-w-prose text-sm text-muted-foreground">
-          {m.universe.description} {!isAdmin && m.universe.readOnly}
-        </p>
-        {isAdmin && (
-          <Button className="w-full sm:w-auto" onClick={() => setEditing("new")}>
-            <Plus /> {m.universe.add}
-          </Button>
-        )}
-      </div>
-      {stocks.length === 0 && <p className="text-muted-foreground">{m.universe.empty}</p>}
+      <p className="mb-6 max-w-prose text-sm text-muted-foreground">
+        {m.universe.description} {!isAdmin && m.universe.readOnly}
+      </p>
+      {stocks.length === 0 && <p className="mb-6 text-muted-foreground">{m.universe.empty}</p>}
       <div className="grid gap-8 lg:grid-cols-2 lg:gap-10">
         {groups.map((group) => {
           const title = group.label(group.list.length);
           return (
-            <section key={title} aria-label={title} className="min-w-0">
-              <h2 className="mb-3 font-semibold">{title}</h2>
+            <section key={group.market} aria-label={title} className="min-w-0">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <h2 className="font-semibold">{title}</h2>
+                {isAdmin && (
+                  <Button
+                    size="sm"
+                    aria-label={m.universe.addToMarket(title)}
+                    onClick={() => setEditing({ market: group.market })}
+                  >
+                    <Plus /> {m.universe.addShort}
+                  </Button>
+                )}
+              </div>
               <ul className="divide-y border-y">
-                {group.list.map((stock) => (
+                {group.list.map((stock) => {
+                  const isSyncing = syncingIds.has(stock.id);
+                  return (
                   <li
                     key={stock.id}
                     className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2.5"
@@ -122,7 +175,19 @@ export function UniverseList() {
                       )}
                     </div>
                     {isAdmin && (
-                      <div className="flex">
+                      <div className="flex items-center">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={m.universe.sync(stock.symbol)}
+                          title={m.universe.sync(stock.symbol)}
+                          disabled={isSyncing}
+                          onClick={() => sync.mutate(stock)}
+                          className="px-2 text-muted-foreground"
+                        >
+                          <RefreshCw className={isSyncing ? "animate-spin text-primary" : ""} />
+                          <span className="sr-only sm:not-sr-only">{m.universe.syncShort}</span>
+                        </Button>
                         <Button
                           variant="ghost"
                           size="icon"
@@ -143,7 +208,8 @@ export function UniverseList() {
                       </div>
                     )}
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             </section>
           );
@@ -153,12 +219,16 @@ export function UniverseList() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {editing && editing !== "new" ? m.universe.editTitle(editing.symbol) : m.universe.add}
+              {editing && "id" in editing ? m.universe.editTitle(editing.symbol) : m.universe.add}
             </DialogTitle>
             <DialogDescription>{m.universe.help}</DialogDescription>
           </DialogHeader>
           {editing && (
-            <StockForm stock={editing === "new" ? null : editing} onDone={() => setEditing(null)} />
+            <StockForm
+              stock={"id" in editing ? editing : null}
+              market={"market" in editing ? editing.market : undefined}
+              onDone={() => setEditing(null)}
+            />
           )}
         </DialogContent>
       </Dialog>
@@ -166,13 +236,22 @@ export function UniverseList() {
   );
 }
 
-function StockForm({ stock, onDone }: { stock: UniverseStock | null; onDone: () => void }) {
+function StockForm({
+  stock,
+  market,
+  onDone,
+}: {
+  stock: UniverseStock | null;
+  market?: MarketKey | undefined;
+  onDone: () => void;
+}) {
   const { m } = useI18n();
   const queryClient = useQueryClient();
+  const defaults = MARKET_DEFAULTS[market ?? "us"];
   const [symbol, setSymbol] = useState(stock?.symbol ?? "");
   const [name, setName] = useState(stock?.name ?? "");
-  const [exchange, setExchange] = useState(stock?.exchange ?? "XNAS");
-  const [benchmark, setBenchmark] = useState(stock?.benchmark ?? "S&P 500");
+  const [exchange, setExchange] = useState(stock?.exchange ?? defaults.exchange);
+  const [benchmark, setBenchmark] = useState(stock?.benchmark ?? defaults.benchmark);
   const [type, setType] = useState<"action" | "etf">(
     stock?.asset_type === "etf" ? "etf" : "action",
   );
