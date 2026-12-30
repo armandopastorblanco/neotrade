@@ -471,6 +471,7 @@ export type Database = {
           sector: string | null
           symbol: string | null
           ticker: string
+          trailing_stop: number | null
           updated_at: string
           user_id: string
           value_eur: number | null
@@ -487,6 +488,7 @@ export type Database = {
           sector?: string | null
           symbol?: string | null
           ticker: string
+          trailing_stop?: number | null
           updated_at?: string
           user_id?: string
           value_eur?: number | null
@@ -502,6 +504,7 @@ export type Database = {
           sector?: string | null
           symbol?: string | null
           ticker?: string
+          trailing_stop?: number | null
           updated_at?: string
           user_id?: string
           value_eur?: number | null

@@ -130,6 +130,7 @@ export const fr = {
     openPositions: "Positions ouvertes",
     invested: "Montant investi",
     openRisk: "Risque ouvert",
+    riskShare: (share: string) => `${share} du portefeuille`,
     withoutStop: (n: number) => `+ ${n} sans stop`,
     todayOpportunities: "Opportunités du jour",
     all: "Toutes",

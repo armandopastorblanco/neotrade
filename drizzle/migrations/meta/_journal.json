@@ -127,6 +127,13 @@
       "when": 1798652071461,
       "tag": "0017_add_calculator_capital",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798652542374,
+      "tag": "0018_add_position_trailing_stop",
+      "breakpoints": true
     }
   ]
 }

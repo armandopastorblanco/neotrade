@@ -474,6 +474,11 @@ export interface HeldStock {
   name: string | null;
   sector: Sector | null;
   valueEur: number | null;
+  currency: string;
+  quantity: number;
+  averageCost: number;
+  openedOn: string;
+  trailingStop: number | null;
 }
 
 /** What the other pages need to know about the portfolio. */
@@ -484,7 +489,9 @@ export const holdingsQuery = queryOptions({
       supabase.from("portfolio_sync").select("synced_at, total_eur").maybeSingle(),
       supabase
         .from("portfolio_positions")
-        .select("ticker, symbol, name, sector, value_eur")
+        .select(
+          "ticker, symbol, name, sector, value_eur, currency, quantity, average_cost, opened_on, trailing_stop",
+        )
         .order("ticker")
         .order("currency")
         .limit(1000),
@@ -502,6 +509,11 @@ export const holdingsQuery = queryOptions({
         name: p.name,
         sector: p.sector as Sector | null,
         valueEur: p.value_eur,
+        currency: p.currency,
+        quantity: p.quantity,
+        averageCost: p.average_cost,
+        openedOn: p.opened_on,
+        trailingStop: p.trailing_stop,
       })),
     };
   },

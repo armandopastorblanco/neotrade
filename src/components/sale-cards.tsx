@@ -54,7 +54,7 @@ export function SaleCards() {
     mutationFn: () => run(),
     onSuccess: async ({ cards: count }) => {
       await Promise.all(
-        [salesQuery.queryKey, portfolioQuery.queryKey].map((queryKey) =>
+        [salesQuery.queryKey, portfolioQuery.queryKey, holdingsQuery.queryKey].map((queryKey) =>
           queryClient.invalidateQueries({ queryKey }),
         ),
       );

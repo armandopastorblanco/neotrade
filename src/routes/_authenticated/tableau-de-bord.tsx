@@ -25,6 +25,7 @@ import {
   opportunitiesQuery,
   ordersQuery,
   portfolioQuery,
+  positionLevelsQuery,
   salesQuery,
   sectorsQuery,
   settingsQuery,
@@ -45,6 +46,7 @@ import { getLocale, useI18n } from "@/lib/i18n";
 import { matchOrders } from "@/lib/order-match";
 import { isWaiting, needsAnswer } from "@/lib/orders";
 import { pageMeta } from "@/lib/page-meta";
+import { heldRisk } from "@/lib/portfolio/risk";
 import {
   capitalOf,
   computeAlerts,
@@ -69,6 +71,7 @@ export const Route = createFileRoute("/_authenticated/tableau-de-bord")({
       queryClient.ensureQueryData(signalAlertsQuery),
       queryClient.ensureQueryData(ordersQuery),
       queryClient.ensureQueryData(salesQuery),
+      queryClient.ensureQueryData(positionLevelsQuery),
     ]),
   component: DashboardPage,
   pendingComponent: RoutePending,
@@ -99,6 +102,7 @@ function DashboardPage() {
     { data: awaited },
     { data: orders },
     { data: sales },
+    { data: levels },
   ] = useSuspenseQueries({
     queries: [
       opportunitiesQuery,
@@ -111,6 +115,7 @@ function DashboardPage() {
       signalAlertsQuery,
       ordersQuery,
       salesQuery,
+      positionLevelsQuery,
     ],
   });
 
@@ -124,9 +129,16 @@ function DashboardPage() {
   const weeks = portfolio.snapshots.flatMap((s) => s.value_eur ?? []);
   const lastWeek = [...portfolio.snapshots].reverse().find((s) => s.value_eur !== null);
   const gain = lastWeek?.value_eur ? lastWeek.value_eur - lastWeek.net_deposits_eur : 0;
-  const risk = open.reduce((sum, t) => sum + (openRisk(t) ?? 0), 0);
-  const withoutStop = open.filter((t) => openRisk(t) === null).length;
   const money = (value: number, signed = false) => formatMoney(value, settings.currency, signed);
+  const openCount = held.syncedAt ? held.stocks.length : open.length;
+  const heldNow = heldRisk(held.stocks, levels.stops, portfolio.sync?.usd_rate ?? null);
+  const risk = held.syncedAt
+    ? formatMoney(heldNow.riskEur, "EUR")
+    : money(open.reduce((sum, t) => sum + (openRisk(t) ?? 0), 0));
+  const riskShare = held.syncedAt && held.totalEur ? (heldNow.riskEur / held.totalEur) * 100 : null;
+  const withoutStop = held.syncedAt
+    ? heldNow.withoutStop
+    : open.filter((t) => openRisk(t) === null).length;
 
   const waiting = orders.tickets.filter(isWaiting);
   const used = new Set(orders.executions.map((e) => e.movement_id));
@@ -239,14 +251,21 @@ function DashboardPage() {
             </div>
           )}
           <dl className="mt-6 grid grid-cols-2 gap-x-3 gap-y-4 border-t sm:grid-cols-4 pt-4">
-            <Figure label={m.dashboard.openPositions}>
-              {held.syncedAt ? held.stocks.length : open.length}
-            </Figure>
+            <Figure label={m.dashboard.openPositions}>{openCount}</Figure>
             <Figure label={real ? m.portfolio.invested : m.dashboard.invested}>
               {money(exposure)}
             </Figure>
             <Figure label={m.dashboard.openRisk}>
-              {(withoutStop < open.length || open.length === 0) && <>{money(risk)} </>}
+              {(withoutStop < openCount || openCount === 0) && (
+                <>
+                  {risk}{" "}
+                  {riskShare !== null && (
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      {m.dashboard.riskShare(formatPercent(riskShare))}
+                    </span>
+                  )}
+                </>
+              )}
               {withoutStop > 0 && (
                 <span className="text-xs text-loss">{m.dashboard.withoutStop(withoutStop)}</span>
               )}
@@ -373,7 +392,7 @@ function SectionTitle({
 
 function Figure({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col justify-between">
+    <div className="min-w-0">
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="mt-1 text-sm font-semibold tabular-nums md:text-lg">{children}</dd>
     </div>

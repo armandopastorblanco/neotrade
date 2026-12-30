@@ -100,6 +100,7 @@ export const en: Messages = {
     openPositions: "Open positions",
     invested: "Amount invested",
     openRisk: "Open risk",
+    riskShare: (share) => `${share} of the portfolio`,
     withoutStop: (n) => `+ ${n} without a stop`,
     todayOpportunities: "Today's opportunities",
     all: "See all",

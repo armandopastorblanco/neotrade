@@ -175,7 +175,11 @@ export function ControlCenter() {
       if (!movesSales || !held.syncedAt) return;
       try {
         await checkSales();
-        await queryClient.invalidateQueries({ queryKey: salesQuery.queryKey });
+        await Promise.all(
+          [salesQuery.queryKey, holdingsQuery.queryKey].map((queryKey) =>
+            queryClient.invalidateQueries({ queryKey }),
+          ),
+        );
       } catch (error) {
         console.error(error); // The settings are saved, and the next morning checks again.
       }

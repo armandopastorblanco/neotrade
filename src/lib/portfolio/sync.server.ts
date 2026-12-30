@@ -445,6 +445,14 @@ export async function associate(
     .select("ticker");
   if (error) throw error;
   if (data.length === 0) return { error: "unknown" };
+  // The stop followed the prices of the stock chosen before.
+  const { error: stopError } = await supabaseAdmin
+    .from("portfolio_positions")
+    .update({ trailing_stop: null })
+    .eq("user_id", userId)
+    .eq("ticker", title.ticker)
+    .eq("currency", title.currency);
+  if (stopError) throw stopError;
   // Without a portfolio there is nothing to value, and the capital must stay as it was typed.
   if (movements.length > 0) await revalue(userId);
   return { error: null };

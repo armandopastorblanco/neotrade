@@ -172,6 +172,24 @@ export async function checkSales(userId: string): Promise<{ cards: number; unrea
     return sum === null || value === null || p.value_eur === null ? sum : sum + value - p.value_eur;
   }, sync.data?.total_eur ?? null);
 
+  const trailing = new Map(
+    [...prices].map(([p, bars]) => [p, trailingStop(bars, p.opened_on, rules)]),
+  );
+  // The open risk of the dashboard uses these very stops. An unread stock loses its old one.
+  for (let i = 0; i < positions.length; i += PARALLEL)
+    await Promise.all(
+      positions.slice(i, i + PARALLEL).map(async (p) => {
+        const { error } = await supabaseAdmin
+          .from("portfolio_positions")
+          .update({ trailing_stop: trailing.get(p) ?? null })
+          .eq("user_id", userId)
+          .eq("ticker", p.ticker)
+          .eq("currency", p.currency)
+          .eq("opened_on", p.opened_on);
+        if (error) throw error;
+      }),
+    );
+
   const now = new Date().toISOString();
   const rows = await Promise.all(
     positions.map(async (p) => {
@@ -183,7 +201,7 @@ export async function checkSales(userId: string): Promise<{ cards: number; unrea
         manualStop(supabaseAdmin, p, userId),
         targetPrice(supabaseAdmin, position, userId),
       ]);
-      const stop = heldStop(trailingStop(bars, p.opened_on, rules), manual);
+      const stop = heldStop(trailing.get(p) ?? null, manual);
       const value = valueOf(p, last.close);
       const gain_percent = p.average_cost > 0 ? (last.close / p.average_cost - 1) * 100 : null;
       const weight_percent = total && total > 0 && value !== null ? (value / total) * 100 : null;

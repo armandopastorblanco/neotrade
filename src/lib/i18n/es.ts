@@ -112,6 +112,7 @@ export const es: Messages = {
     openPositions: "Posiciones abiertas",
     invested: "Importe invertido",
     openRisk: "Riesgo abierto",
+    riskShare: (share) => `${share} de la cartera`,
     withoutStop: (n) => `+ ${n} sin stop`,
     todayOpportunities: "Oportunidades del día",
     all: "Ver todas",
