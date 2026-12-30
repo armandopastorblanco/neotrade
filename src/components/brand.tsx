@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import logo from "@/assets/neotrade-logo-v2.png.asset.json";
+import logo from "@/assets/neotrade-logo-v3.png.asset.json";
 
 export function Brand({ className }: { className?: string }) {
   return (
@@ -9,8 +9,8 @@ export function Brand({ className }: { className?: string }) {
       <img
         src={logo.url}
         alt="NeoTrade"
-        width={1160}
-        height={404}
+        width={1102}
+        height={350}
         fetchPriority="high"
         className="h-[3em] w-auto max-w-full object-contain"
       />
