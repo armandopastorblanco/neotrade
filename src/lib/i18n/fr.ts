@@ -138,7 +138,7 @@ export const fr = {
   },
   opportunities: {
     demo: "Exemples fictifs : ces prix et ces thèses ne sont pas des conseils d'investissement.",
-    stocks: "Bourse long terme",
+    stocks: "Bourse",
     crypto: "Crypto",
     none: "Aucune opportunité pour le moment.",
     rewardRisk: "Gain/risque",
