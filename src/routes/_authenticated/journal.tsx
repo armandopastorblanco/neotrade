@@ -19,11 +19,31 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { deleteTrade, holdingsQuery, settingsQuery, tradesQuery, type Trade } from "@/lib/data";
-import { formatDate, formatMoney, formatNumber, formatPercent, formatPrice } from "@/lib/format";
+import {
+  deleteTrade,
+  holdingsQuery,
+  portfolioQuery,
+  settingsQuery,
+  tradesQuery,
+  type Trade,
+} from "@/lib/data";
+import {
+  formatDate,
+  formatDateTime,
+  formatMoney,
+  formatNumber,
+  formatPercent,
+  formatPrice,
+} from "@/lib/format";
 import { getMessages, useI18n } from "@/lib/i18n";
 import { pageMeta } from "@/lib/page-meta";
 import { capitalOf, computeStats, tradePnl } from "@/lib/trading";
+import {
+  importedJournal,
+  journalStats,
+  uniqueImported,
+  type ImportedTrade,
+} from "@/lib/portfolio/journal";
 
 export const Route = createFileRoute("/_authenticated/journal")({
   head: () => pageMeta("journal"),
@@ -32,6 +52,7 @@ export const Route = createFileRoute("/_authenticated/journal")({
       queryClient.ensureQueryData(tradesQuery),
       queryClient.ensureQueryData(settingsQuery),
       queryClient.ensureQueryData(holdingsQuery),
+      queryClient.ensureQueryData(portfolioQuery),
     ]),
   component: JournalPage,
   pendingComponent: RoutePending,
@@ -43,18 +64,35 @@ const PAGE = 30;
 
 function JournalPage() {
   const { m } = useI18n();
-  const [{ data: trades }, { data: settings }, { data: held }] = useSuspenseQueries({
-    queries: [tradesQuery, settingsQuery, holdingsQuery],
-  });
+  const [{ data: trades }, { data: settings }, { data: held }, { data: portfolio }] =
+    useSuspenseQueries({
+      queries: [tradesQuery, settingsQuery, holdingsQuery, portfolioQuery],
+    });
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<Trade | "new" | null>(null);
   const [deleting, setDeleting] = useState<Trade | null>(null);
   const [visible, setVisible] = useState(PAGE);
-  const stats = computeStats(
-    trades,
-    capitalOf(trades, settings.capital, held.totalEur !== null).start,
+  const imported = uniqueImported(importedJournal(portfolio.movements, portfolio.mappings), trades);
+  const entries = [
+    ...trades.map((trade) => ({ kind: "manual" as const, trade })),
+    ...imported.map((trade) => ({ kind: "sheet" as const, trade })),
+  ].sort(
+    (a, b) =>
+      (b.trade.closed_on ?? b.trade.opened_on).localeCompare(
+        a.trade.closed_on ?? a.trade.opened_on,
+      ) || b.trade.created_at.localeCompare(a.trade.created_at),
   );
-  const money = (value: number, signed = false) => formatMoney(value, settings.currency, signed);
+  const hasImport = portfolio.movements.length > 0;
+  const stats = hasImport
+    ? journalStats(
+        trades,
+        imported,
+        settings.currency === "USD" ? (portfolio.sync?.usd_rate ?? 1) : 1,
+        0,
+      )
+    : computeStats(trades, capitalOf(trades, settings.capital, held.totalEur !== null).start);
+  const money = (value: number, signed = false) =>
+    formatMoney(value, hasImport ? "EUR" : settings.currency, signed);
 
   const remove = useMutation({
     mutationFn: deleteTrade,
@@ -75,6 +113,14 @@ function JournalPage() {
           </Button>
         }
       />
+
+      {hasImport && (
+        <p className="mb-5 max-w-prose text-sm text-muted-foreground">
+          {m.journal.sheetHelp}
+          {portfolio.sync?.synced_at &&
+            ` ${m.journal.lastSync(formatDateTime(portfolio.sync.synced_at))}`}
+        </p>
+      )}
 
       <section aria-label={m.journal.stats} className="mb-8">
         <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border lg:grid-cols-4">
@@ -104,29 +150,35 @@ function JournalPage() {
             }
             tone={stats.drawdown > 0 ? "text-loss" : ""}
             note={
-              stats.drawdown > 0 && stats.drawdownPercent !== null
-                ? money(-stats.drawdown)
-                : undefined
+              hasImport
+                ? m.journal.realizedDrawdown
+                : stats.drawdown > 0 && stats.drawdownPercent !== null
+                  ? money(-stats.drawdown)
+                  : undefined
             }
           />
         </dl>
       </section>
 
-      {trades.length > 0 ? (
+      {entries.length > 0 ? (
         <>
           <ul aria-label={m.journal.list} className="grid gap-3 lg:grid-cols-2">
-            {trades.slice(0, visible).map((t) => (
-              <li key={t.id}>
-                <TradeCard
-                  trade={t}
-                  currency={settings.currency}
-                  onEdit={() => setEditing(t)}
-                  onDelete={() => setDeleting(t)}
-                />
+            {entries.slice(0, visible).map((entry) => (
+              <li key={entry.trade.id}>
+                {entry.kind === "sheet" ? (
+                  <ImportedCard trade={entry.trade} />
+                ) : (
+                  <TradeCard
+                    trade={entry.trade}
+                    currency={settings.currency}
+                    onEdit={() => setEditing(entry.trade)}
+                    onDelete={() => setDeleting(entry.trade)}
+                  />
+                )}
               </li>
             ))}
           </ul>
-          {visible < trades.length && (
+          {visible < entries.length && (
             <Button
               variant="outline"
               className="mt-5 w-full md:w-auto"
@@ -166,6 +218,50 @@ function JournalPage() {
         </AlertDialogContent>
       </AlertDialog>
     </>
+  );
+}
+
+function ImportedCard({ trade: t }: { trade: ImportedTrade }) {
+  const { m } = useI18n();
+  return (
+    <article aria-label={t.symbol} className="h-full rounded-xl border bg-card p-4">
+      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+        <div className="min-w-0">
+          <h2 className="truncate text-lg font-bold">{t.symbol}</h2>
+          {t.name && <p className="text-sm text-muted-foreground">{t.name}</p>}
+          <p className="text-sm text-muted-foreground">
+            {formatDate(t.opened_on)}
+            {t.closed_on && ` → ${formatDate(t.closed_on)}`}
+          </p>
+        </div>
+        {t.result === null ? (
+          <span className="text-sm text-primary">{m.journal.open}</span>
+        ) : (
+          <div
+            className={`text-right font-semibold tabular-nums ${t.result < 0 ? "text-loss" : t.result > 0 ? "text-gain" : ""}`}
+          >
+            {formatMoney(t.result, t.currency, true)}
+            {t.currency !== "EUR" && t.resultEur !== null && (
+              <p className="text-xs font-normal">{formatMoney(t.resultEur, "EUR", true)}</p>
+            )}
+          </div>
+        )}
+      </header>
+      <dl className="mt-3 grid grid-cols-3 gap-3 text-sm">
+        {[
+          [m.journal.averageCost, formatMoney(t.entry_price, t.currency)],
+          [m.levels.exit, t.exit_price === null ? "–" : formatMoney(t.exit_price, t.currency)],
+          [m.levels.size, formatNumber(t.size, 8)],
+        ].map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="break-words tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-4 text-xs font-medium text-primary">{m.journal.sheetSource}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{m.journal.noNotes}</p>
+    </article>
   );
 }
 

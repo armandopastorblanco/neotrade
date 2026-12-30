@@ -61,6 +61,8 @@
 
 ## Portefeuille Revolut (Google Sheet, lecture seule)
 
+- [x] Journal : ventes et positions du Sheet en lecture seule, statistiques cohérentes et vérification avec le compte du propriétaire.
+
 - [x] Lecture du Sheet, types de mouvements, contrôles, doublons, rapport d'import
 - [x] Calculs : positions, plus-values, espèces, valeur en EUR, point hebdomadaire
 - [x] Écran « À associer » pour les tickers en EUR

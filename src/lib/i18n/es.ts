@@ -185,6 +185,14 @@ export const es: Messages = {
     failed: "No se ha podido añadir. Inténtalo de nuevo.",
   },
   journal: {
+    sheetHelp:
+      "Tus ventas y posiciones abiertas de Google Sheet aparecen aquí en modo de solo lectura. Los resultados usan el coste medio ponderado, incluidas las comisiones. Las estadísticas están en EUR; las ventas en USD usan el cambio de su fecha.",
+    sheetSource: "Google Sheet · Revolut · Solo lectura",
+    averageCost: "Coste medio",
+    noNotes: "El Sheet no incluye motivo, emoción ni stop.",
+    realizedDrawdown:
+      "Mayor caída del resultado realizado acumulado, sin valores de posiciones ni depósitos.",
+    lastSync: (date) => `Última sincronización: ${date}.`,
     newTrade: "Nueva operación",
     stats: "Estadísticas",
     winRate: "Tasa de acierto",

@@ -190,6 +190,14 @@ export const fr = {
     failed: "L'ajout a échoué. Réessayez.",
   },
   journal: {
+    sheetHelp:
+      "Vos ventes et positions ouvertes du Google Sheet apparaissent ici en lecture seule. Les résultats des ventes utilisent le prix de revient moyen pondéré, frais inclus. Les statistiques sont en EUR ; les ventes en USD sont converties au taux de leur date.",
+    sheetSource: "Google Sheet · Revolut · Lecture seule",
+    averageCost: "Prix de revient moyen",
+    noNotes: "Raison, émotion et stop non renseignés dans le Sheet.",
+    realizedDrawdown:
+      "Baisse maximale du résultat réalisé cumulé, hors valeur des positions et dépôts.",
+    lastSync: (date: string) => `Dernière synchronisation : ${date}.`,
     newTrade: "Nouveau trade",
     stats: "Statistiques",
     winRate: "Taux de réussite",

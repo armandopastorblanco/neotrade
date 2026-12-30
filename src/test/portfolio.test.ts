@@ -2,11 +2,74 @@ import { describe, expect, it } from "vitest";
 
 import { computeBook, pastWeeks, pricesFit, saleStats, valueBook } from "@/lib/portfolio/compute";
 import { MissingColumns, parseMovements, readAmount, readRate } from "@/lib/portfolio/parse";
+import { importedJournal, journalStats, uniqueImported } from "@/lib/portfolio/journal";
 
 const HEADER = "Date,Ticker,Type,Quantity,Price per share,Total Amount,Currency,FX Rate";
 const parse = (...lines: string[]) => parseMovements([HEADER, ...lines].join("\n"));
 const book = (...lines: string[]) => computeBook(parse(...lines).movements);
 const D = (day: string) => `2024-${day}T10:00:00.123Z`;
+
+describe("Journal depuis le Sheet", () => {
+  const movements = () =>
+    parse(
+      `${D("01-01")},X,BUY - MARKET,10,USD 10,USD 101,USD,1.1`,
+      `${D("01-02")},X,STOCK SPLIT,10,,USD 0,USD,1.1`,
+      `${D("01-03")},X,RETURN OF CAPITAL,,,USD 1,USD,1.1`,
+      `${D("01-04")},X,SELL - LIMIT,5,USD 8,USD 39,USD,1.2`,
+      `${D("01-05")},X,DIVIDEND,,,USD 2,USD,1.2`,
+    ).movements;
+
+  it("affiche chaque vente partielle et le solde ouvert, au coût pondéré avec frais, division et retour de capital", () => {
+    const entries = importedJournal(movements(), [
+      { ticker: "X", currency: "USD", symbol: "XXX", name: "Company" },
+    ]);
+    expect(entries).toHaveLength(2);
+    expect(entries.find((t) => t.closed_on !== null)).toMatchObject({
+      symbol: "XXX",
+      name: "Company",
+      size: 5,
+      entry_price: 5,
+      exit_price: 7.8,
+      result: 14,
+      resultEur: 14 / 1.2,
+      opened_on: "2024-01-01",
+      closed_on: "2024-01-04",
+    });
+    expect(entries.find((t) => t.closed_on === null)).toMatchObject({
+      size: 15,
+      entry_price: 5,
+      result: null,
+    });
+  });
+
+  it("compte les ventes en EUR au taux de leur date, sans inclure dividendes ni position ouverte", () => {
+    const entries = importedJournal(movements(), []);
+    const stats = journalStats([], entries, 1, 0);
+    expect(stats.closedCount).toBe(1);
+    expect(stats.openCount).toBe(1);
+    expect(stats.realized).toBeCloseTo(14 / 1.2);
+    expect(stats.averageGain).toBeCloseTo(14 / 1.2);
+    expect(stats.winRate).toBe(100);
+  });
+
+  it("ne compte pas deux fois une exécution déjà saisie manuellement", () => {
+    const entries = importedJournal(movements(), []);
+    const sale = entries.find((t) => t.closed_on !== null)!;
+    const manual = [{ ...sale, id: "manual" }];
+    const unique = uniqueImported(entries, manual);
+    expect(unique).toHaveLength(1);
+    expect(journalStats(manual, unique, 1.2, 0).realized).toBeCloseTo(14 / 1.2);
+    expect(uniqueImported(entries, [{ ...sale, size: 4 }])).toHaveLength(2);
+  });
+
+  it("donne des identifiants stables aux ventes et ne devine pas les titres non associés", () => {
+    const input = movements().map((m, i) => ({ ...m, id: `movement-${i}` }));
+    const a = importedJournal(input, []);
+    expect(importedJournal([...input].reverse(), [])).toEqual(a);
+    expect(a.find((t) => t.closed_on !== null)?.id).toBe("sheet:movement-3");
+    expect(a.every((t) => t.symbol === "X" && t.name === null)).toBe(true);
+  });
+});
 
 describe("lecture du Sheet", () => {
   it("retire les séparateurs de milliers de la quantité", () => {

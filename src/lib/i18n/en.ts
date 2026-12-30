@@ -173,6 +173,14 @@ export const en: Messages = {
     failed: "It could not be added. Try again.",
   },
   journal: {
+    sheetHelp:
+      "Your Google Sheet sales and open positions appear here read-only. Sale results use weighted-average cost, including fees. Statistics are in EUR; USD sales use their historical exchange rate.",
+    sheetSource: "Google Sheet · Revolut · Read-only",
+    averageCost: "Average cost",
+    noNotes: "Reason, emotion and stop are not provided in the Sheet.",
+    realizedDrawdown:
+      "Largest decline in cumulative realized results, excluding position values and deposits.",
+    lastSync: (date) => `Last sync: ${date}.`,
     newTrade: "New trade",
     stats: "Statistics",
     winRate: "Win rate",

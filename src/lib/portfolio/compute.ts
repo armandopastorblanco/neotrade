@@ -1,6 +1,7 @@
 import { readInstant, type Kind } from "@/lib/portfolio/parse";
 
 export interface Movement {
+  id?: string;
   occurred_at: string | null;
   ticker: string | null;
   kind: Kind;
@@ -39,6 +40,12 @@ export interface ClosedPosition extends Title {
 }
 
 export interface Sale extends Title {
+  id: string;
+  occurredAt: string;
+  openedOn: string;
+  quantity: number;
+  entryPrice: number;
+  exitPrice: number;
   date: string;
   result: number;
   resultEur: number;
@@ -182,7 +189,19 @@ export function computeBook(movements: Movement[], before = "9999"): Book {
         title.cost = title.remaining <= 0 ? 0 : title.cost - cost;
         if (known > 0) {
           realize(result);
-          book.sales.push({ ticker, currency, date: day, result, resultEur: inEur(result) });
+          book.sales.push({
+            id: m.id ?? `${key}:${at}:${book.sales.length}`,
+            occurredAt: at,
+            openedOn: title.openedOn,
+            quantity: known,
+            entryPrice: cost / known,
+            exitPrice: proceeds / units,
+            ticker,
+            currency,
+            date: day,
+            result,
+            resultEur: inEur(result),
+          });
         }
         if (title.remaining === 0 && known > 0) {
           const days = (Date.parse(day) - Date.parse(title.openedOn)) / DAY;
