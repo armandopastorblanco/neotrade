@@ -8,9 +8,18 @@ import { changedFields, readPreferences, type Preferences } from "@/lib/preferen
 import { isSameCompany } from "@/lib/company-name";
 import { finnhubSymbol } from "@/lib/finnhub-symbol";
 import { readReport, type SavedReport } from "@/lib/fundamentals-history";
+import type { OrderStatus, OrderType } from "@/lib/orders";
 import { titleKey, type Movement } from "@/lib/portfolio/compute";
 import { isHeld } from "@/lib/portfolio/held";
 import { analysisSchema, syncReportSchema } from "@/lib/portfolio/report";
+import {
+  isActiveSale,
+  saleCategory,
+  saleSignalsSchema,
+  type SaleAnswer,
+  type SaleCategory,
+  type SaleSignal,
+} from "@/lib/sales";
 import { ratingOf } from "@/lib/scan/evaluate";
 import type { CloseReason } from "@/lib/scan/indicators";
 import { readFacts } from "@/lib/scan/market-data";
@@ -362,7 +371,7 @@ export const portfolioQuery = queryOptions({
       supabase
         .from("portfolio_sync")
         .select(
-          "attempted_at, synced_at, error, error_detail, report, usd_rate, valued_at, analysis, analysis_at",
+          "attempted_at, synced_at, error, error_detail, report, usd_rate, valued_at, analysis, analysis_at, sales_checked_at, sales_unread",
         )
         .maybeSingle(),
       supabase
@@ -388,7 +397,7 @@ export const portfolioQuery = queryOptions({
       const { data, error } = await supabase
         .from("portfolio_movements")
         .select(
-          "id, occurred_at, ticker, type, kind, quantity, amount, currency, fx_rate, issues, raw",
+          "id, occurred_at, ticker, type, kind, quantity, price, amount, currency, fx_rate, issues, raw",
         )
         .order("occurred_at")
         .order("id")
@@ -561,6 +570,125 @@ export const holdingRatingsQuery = queryOptions({
   },
 });
 
+export type SaleCard = Omit<
+  Tables<"sell_cards">,
+  "user_id" | "signals" | "answer" | "created_at" | "updated_at"
+> & { signals: SaleSignal[]; answer: SaleAnswer | null; active: boolean; category: SaleCategory };
+
+/** Reasons to sell the held stocks: protection first, then the latest. Sold ones are left out. */
+export const salesQuery = queryOptions({
+  queryKey: ["sales"],
+  queryFn: async (): Promise<SaleCard[]> => {
+    const { data, error } = await supabase
+      .from("sell_cards")
+      .select("*")
+      .order("published_on", { ascending: false })
+      .order("name")
+      .order("id")
+      .limit(1000);
+    if (error) throw error;
+    const rank = (card: SaleCard) =>
+      (card.active ? 0 : 2) + (card.category === "protection" ? 0 : 1);
+    return data
+      .map((row): SaleCard => {
+        const { user_id: _u, created_at: _c, updated_at: _d, ...card } = row;
+        const signals = saleSignalsSchema.safeParse(row.signals).data ?? [];
+        const kinds = signals.map((s) => s.kind);
+        return {
+          ...card,
+          signals,
+          answer: row.answer as SaleAnswer | null,
+          active: isActiveSale({ kinds, answered_kinds: row.answered_kinds }),
+          category: saleCategory(kinds),
+        };
+      })
+      .filter((card) => card.signals.length > 0 && (card.active || card.answer !== "vendue"))
+      .sort((a, b) => rank(a) - rank(b));
+  },
+});
+
+/** Ignores the signals the card shows today, or brings them back. */
+export async function ignoreSale({ card, ignored }: { card: SaleCard; ignored: boolean }) {
+  const { error } = await supabase
+    .from("sell_cards")
+    .update({
+      answer: ignored ? "ignoree" : null,
+      answered_kinds: ignored ? card.signals.map((s) => s.kind) : [],
+    })
+    .eq("id", card.id)
+    .select("id")
+    .single();
+  if (error) throw error;
+}
+
+export type OrderTicket = Omit<
+  Tables<"order_tickets">,
+  "user_id" | "direction" | "order_type" | "status"
+> & { direction: Direction; order_type: OrderType; status: OrderStatus };
+export type OrderInput = Omit<
+  TablesInsert<"order_tickets">,
+  "id" | "user_id" | "created_at" | "updated_at"
+>;
+
+/** Orders the owner types at the broker, latest first, and the movements that executed them. */
+export const ordersQuery = queryOptions({
+  queryKey: ["orders"],
+  queryFn: async () => {
+    const [tickets, executions] = await Promise.all([
+      supabase
+        .from("order_tickets")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .order("id")
+        .limit(1000),
+      supabase
+        .from("order_executions")
+        .select("movement_id, ticket_id")
+        .order("created_at", { ascending: false })
+        .order("movement_id")
+        .limit(1000),
+    ]);
+    if (tickets.error) throw tickets.error;
+    if (executions.error) throw executions.error;
+    return {
+      tickets: tickets.data.map(({ user_id: _u, ...row }) => row as OrderTicket),
+      executions: executions.data,
+    };
+  },
+});
+
+export async function createOrders(values: OrderInput[]) {
+  const { error } = await supabase.from("order_tickets").insert(values);
+  if (error) throw error;
+}
+
+/** Changes an order, unless a sync or another page moved it on in the meantime. */
+export async function updateOrder({
+  order,
+  changes,
+}: {
+  order: Pick<OrderTicket, "id" | "status">;
+  changes: Partial<OrderInput>;
+}) {
+  const { error } = await supabase
+    .from("order_tickets")
+    .update({ ...changes, updated_at: new Date().toISOString() })
+    .eq("id", order.id)
+    .eq("status", order.status)
+    .select("id")
+    .single();
+  if (error) throw error;
+}
+
+export async function deleteOrder(id: string) {
+  const { error } = await supabase
+    .from("order_tickets")
+    .delete()
+    .eq("id", id)
+    .eq("status", "brouillon");
+  if (error) throw error;
+}
+
 /** After a sync or an association, every page that uses the portfolio reads it again. */
 export const refreshPortfolio = (queryClient: QueryClient) =>
   Promise.all(
@@ -569,6 +697,11 @@ export const refreshPortfolio = (queryClient: QueryClient) =>
       holdingsQuery.queryKey,
       holdingRatingsQuery.queryKey,
       settingsQuery.queryKey,
+      // A sync also confirms orders, which follow opportunities and move stops and targets.
+      ordersQuery.queryKey,
+      salesQuery.queryKey,
+      opportunitiesQuery.queryKey,
+      positionLevelsQuery.queryKey,
       chartKey,
     ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
   );

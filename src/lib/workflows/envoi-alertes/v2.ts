@@ -1,9 +1,9 @@
 import { createWorkflow } from "@lovable.dev/workflows-sdk";
 
 /** The version the published app may still be running. Its behaviour never changes. */
-export const envoiAlertesV1 = createWorkflow({
+export const envoiAlertesV2 = createWorkflow({
   id: "envoi-alertes",
-  version: "v1",
+  version: "v2",
   description: "Envoie les alertes du jour par e-mail et sur le téléphone, à l'heure choisie.",
 }).handler(async (ctx) => {
   const now = await ctx.now({
@@ -34,7 +34,7 @@ export const envoiAlertesV1 = createWorkflow({
           title: "Envoyer les alertes du jour",
           description: `Envoie en un seul message les alertes datées du jour, et le mardi celles de dimanche et lundi.
 - Mesure le nombre de positions et l'exposition par secteur sur le portefeuille importé, ou sur le journal quand il n'y en a pas.
-- Commence par les problèmes sur les positions ouvertes, puis les actifs de la watchlist, puis les autres signaux.
+- Commence par les signaux que la personne a demandé à surveiller, puis les problèmes sur les positions ouvertes, les actifs de la watchlist, puis les autres signaux.
 - Ne dépasse pas le nombre d'alertes par jour choisi dans les Réglages.
 - N'envoie rien quand il n'y a aucune alerte.
 - L'e-mail part de Lovable vers le propriétaire du projet, et seulement pour ses propres alertes.

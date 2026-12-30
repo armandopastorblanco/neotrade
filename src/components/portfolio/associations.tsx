@@ -23,12 +23,14 @@ const TYPING_PAUSE_MS = 350;
 
 /** Price and day of the last purchase or sale, to recognise the stock by. */
 function lastTrade(movements: PortfolioMovement[], title: Title) {
-  const trade = [...movements].reverse().find(
-    (m) =>
-      (m.kind === "achat" || m.kind === "vente") &&
-      m.ticker === title.ticker &&
-      m.currency === title.currency,
-  );
+  const trade = [...movements]
+    .reverse()
+    .find(
+      (m) =>
+        (m.kind === "achat" || m.kind === "vente") &&
+        m.ticker === title.ticker &&
+        m.currency === title.currency,
+    );
   if (!trade?.quantity || trade.amount === null || !trade.occurred_at) return null;
   return {
     price: Math.abs(trade.amount) / trade.quantity,
@@ -140,7 +142,8 @@ export function Associations({
               <DialogHeader>
                 <DialogTitle>{a.chooseFor(choosing.ticker)}</DialogTitle>
                 <DialogDescription>
-                  {trade(choosing)}. {a.help}
+                  {trade(choosing) && `${trade(choosing)}. `}
+                  {a.help}
                 </DialogDescription>
               </DialogHeader>
               <Search row={choosing} onDone={() => setChoosing(null)} />

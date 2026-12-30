@@ -1,20 +1,21 @@
 import { createWorkflow } from "@lovable.dev/workflows-sdk";
 
 /** The version the published app may still be running. Its behaviour never changes. */
-export const scanBourseV1 = createWorkflow({
+export const scanBourseV2 = createWorkflow({
   id: "scan-bourse",
-  version: "v1",
+  version: "v2",
   description:
     "Lit les cours quotidiens des actions de l'univers et publie les signaux de repli et de cassure.",
 }).handler(async (ctx) => {
   const plan = await ctx.step(
     "load-universe",
-    async () => (await import("./scan.server")).loadPlan(),
+    async () => (await import("./scan.server")).loadPlan({ onDemand: true }),
     {
       retry: { maxAttempts: 3, backoff: "fixed", baseMs: 5000 },
       meta: {
         title: "Charger l'univers",
         description: `Lit la liste des titres à analyser et les Réglages de chaque personne, avec leur version.
+- Ajoute les titres hors de la liste pour lesquels une personne attend un signal, et ceux dont un signal trouvé pendant une analyse est encore actif.
 - Laisse de côté les places de cotation et les types d'actifs que personne n'a activés, sauf un titre dont un signal est encore actif.
 - Prend au plus 790 actions, pour rester sous la limite quotidienne de la formule gratuite de Twelve Data.
 - Clôture les signaux actifs des actions retirées de la liste.`,
@@ -55,6 +56,7 @@ export const scanBourseV1 = createWorkflow({
 - Attend une minute avant chaque groupe pour respecter la limite de 8 lectures par minute.
 - N'utilise que des journées terminées, avec leur volume complet.
 - Clôture un signal actif quand son stop ou son objectif est atteint ; si les deux le sont le même jour, le stop compte.
+- Pour un titre hors de la liste, crée un signal seulement pour les personnes qui l'attendent.
 - Écarte les secteurs exclus, les capitalisations trop petites et les notes fondamentales sous le minimum choisi.
 - Garde un titre dont le secteur, la capitalisation ou la note est inconnu.
 - Relit les chiffres d'une société américaine chez Finnhub tous les 7 jours.

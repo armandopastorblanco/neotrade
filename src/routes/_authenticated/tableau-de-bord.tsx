@@ -1,6 +1,15 @@
 import { useSuspenseQueries } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, Flame, Layers, PieChart, ShieldAlert, ShieldOff, Target } from "lucide-react";
+import {
+  ArrowRight,
+  Flame,
+  HandCoins,
+  Layers,
+  PieChart,
+  ShieldAlert,
+  ShieldOff,
+  Target,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
 import { DirectionTag } from "@/components/direction-tag";
@@ -14,7 +23,9 @@ import {
   holdingsQuery,
   limitHoldings,
   opportunitiesQuery,
+  ordersQuery,
   portfolioQuery,
+  salesQuery,
   sectorsQuery,
   settingsQuery,
   signalAlertsQuery,
@@ -31,6 +42,8 @@ import {
   todayISO,
 } from "@/lib/format";
 import { getLocale, useI18n } from "@/lib/i18n";
+import { matchOrders } from "@/lib/order-match";
+import { isWaiting, needsAnswer } from "@/lib/orders";
 import { pageMeta } from "@/lib/page-meta";
 import {
   capitalOf,
@@ -54,6 +67,8 @@ export const Route = createFileRoute("/_authenticated/tableau-de-bord")({
       queryClient.ensureQueryData(holdingsQuery),
       queryClient.ensureQueryData(portfolioQuery),
       queryClient.ensureQueryData(signalAlertsQuery),
+      queryClient.ensureQueryData(ordersQuery),
+      queryClient.ensureQueryData(salesQuery),
     ]),
   component: DashboardPage,
   pendingComponent: RoutePending,
@@ -63,6 +78,7 @@ export const Route = createFileRoute("/_authenticated/tableau-de-bord")({
 
 const ALERT_ICONS: Record<Alert["kind"], typeof Target> = {
   opportunite: Target,
+  vente: HandCoins,
   stop: ShieldOff,
   risque: ShieldAlert,
   serie: Flame,
@@ -81,6 +97,8 @@ function DashboardPage() {
     { data: held },
     { data: portfolio },
     { data: awaited },
+    { data: orders },
+    { data: sales },
   ] = useSuspenseQueries({
     queries: [
       opportunitiesQuery,
@@ -91,6 +109,8 @@ function DashboardPage() {
       holdingsQuery,
       portfolioQuery,
       signalAlertsQuery,
+      ordersQuery,
+      salesQuery,
     ],
   });
 
@@ -108,10 +128,20 @@ function DashboardPage() {
   const withoutStop = open.filter((t) => openRisk(t) === null).length;
   const money = (value: number, signed = false) => formatMoney(value, settings.currency, signed);
 
+  const waiting = orders.tickets.filter(isWaiting);
+  const used = new Set(orders.executions.map((e) => e.movement_id));
+  const matches = matchOrders(waiting, portfolio.movements, used);
+  const toCheck = waiting.filter(
+    (o) => matches.get(o.id)?.state === "ask" || needsAnswer(o),
+  ).length;
+
   const alertsOn = settings.notification_channels.includes("app");
   const all = computeAlerts({
     opportunities,
     awaited,
+    sales: sales
+      .filter((card) => card.active)
+      .map((card) => ({ ...card, kinds: card.signals.map((s) => s.kind) })),
     watchlist,
     trades,
     capital,
@@ -208,7 +238,7 @@ function DashboardPage() {
               </Button>
             </div>
           )}
-          <dl className="mt-6 grid grid-cols-3 gap-3 border-t pt-4">
+          <dl className="mt-6 grid grid-cols-2 gap-x-3 gap-y-4 border-t sm:grid-cols-4 pt-4">
             <Figure label={m.dashboard.openPositions}>
               {held.syncedAt ? held.stocks.length : open.length}
             </Figure>
@@ -220,6 +250,18 @@ function DashboardPage() {
               {withoutStop > 0 && (
                 <span className="text-xs text-loss">{m.dashboard.withoutStop(withoutStop)}</span>
               )}
+            </Figure>
+            <Figure label={m.dashboard.waitingOrders}>
+              <Link
+                to="/ordres"
+                className="text-primary underline-offset-4 hover:underline"
+                aria-label={`${m.dashboard.waitingOrders} : ${waiting.length}`}
+              >
+                {waiting.length}
+                {toCheck > 0 && (
+                  <span className="text-xs"> ({m.dashboard.ordersToCheck(toCheck)})</span>
+                )}
+              </Link>
             </Figure>
           </dl>
         </section>
@@ -255,7 +297,7 @@ function DashboardPage() {
                   <li key={alert.id}>
                     <Link
                       to={
-                        alert.kind === "opportunite"
+                        alert.kind === "opportunite" || alert.kind === "vente"
                           ? "/opportunites"
                           : held.syncedAt &&
                               (alert.kind === "positions" || alert.kind === "secteur")
@@ -265,6 +307,7 @@ function DashboardPage() {
                       {...(alert.kind === "opportunite" && {
                         search: { marche: marketOf(opportunities, alert.opportunityId) },
                       })}
+                      {...(alert.kind === "vente" && { search: { marche: "ventes" } })}
                       className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-3 py-3.5"
                     >
                       <Icon

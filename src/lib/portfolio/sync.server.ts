@@ -5,6 +5,7 @@ import type { Json, Tables } from "@/integrations/supabase/types";
 import { readExchangeRate } from "@/lib/exchange-rate";
 import { finnhub } from "@/lib/finnhub.server";
 import { parisNow } from "@/lib/format";
+import { confirmOrders } from "@/lib/orders.server";
 import {
   computeBook,
   mondayOf,
@@ -46,7 +47,7 @@ export async function loadMovements(userId: string): Promise<(Movement & { id: s
   for (;;) {
     const { data, error } = await supabaseAdmin
       .from("portfolio_movements")
-      .select("id, occurred_at, ticker, kind, quantity, amount, currency, fx_rate, issues")
+      .select("id, occurred_at, ticker, kind, quantity, price, amount, currency, fx_rate, issues")
       .eq("user_id", userId)
       .order("occurred_at")
       .order("id")
@@ -396,6 +397,13 @@ export async function syncPortfolio(userId: string): Promise<{ error: SheetFailu
     movements,
   );
   await revalue(userId);
+  await confirmOrders(userId, movements);
+  // Loaded here: the sell signals use the scan, which reads the portfolio.
+  const { checkSales } = await import("@/lib/sales.server");
+  await checkSales(userId).catch((failure: unknown) => {
+    // The portfolio itself is up to date, and the next morning checks again.
+    console.error("The sell signals could not be checked", failure);
+  });
   const { error: doneError } = await supabaseAdmin
     .from("portfolio_sync")
     .update({ synced_at: new Date().toISOString() })
@@ -437,6 +445,43 @@ export async function associate(
     .select("ticker");
   if (error) throw error;
   if (data.length === 0) return { error: "unknown" };
-  await revalue(userId);
+  // Without a portfolio there is nothing to value, and the capital must stay as it was typed.
+  if (movements.length > 0) await revalue(userId);
   return { error: null };
+}
+
+/** Associates a ticker the sheet has not shown yet, for an order on a stock never bought. */
+export async function addTicker(
+  userId: string,
+  title: Title,
+  symbol: string,
+): Promise<{ error: "taken" | "unknown" | "currency" | "price" | null }> {
+  const row = { user_id: userId, ...title };
+  const { data: known, error } = await supabaseAdmin
+    .from("ticker_mapping")
+    .select("symbol")
+    .match(row)
+    .maybeSingle();
+  if (error) throw error;
+  if (known?.symbol) return { error: known.symbol === symbol ? null : "taken" };
+  if (!known) {
+    const created = await supabaseAdmin.from("ticker_mapping").insert(row);
+    if (created.error) throw created.error;
+  }
+  let done = false;
+  try {
+    const result = await associate(userId, title, symbol);
+    done = result.error === null;
+    return result;
+  } finally {
+    // A refused choice leaves no ticker behind.
+    if (!known && !done) {
+      const { error: undoError } = await supabaseAdmin
+        .from("ticker_mapping")
+        .delete()
+        .match(row)
+        .is("symbol", null);
+      if (undoError) console.error("The empty association stays", undoError.message);
+    }
+  }
 }

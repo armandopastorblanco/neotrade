@@ -1,9 +1,7 @@
-import { useMutation, useQueryClient, useSuspenseQueries } from "@tanstack/react-query";
+import { useSuspenseQueries } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { RefreshCw, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
-import { toast } from "sonner";
 import { z } from "zod";
 
 import { PageHeader } from "@/components/page-header";
@@ -15,6 +13,7 @@ import { History } from "@/components/portfolio/history";
 import { ImportReport } from "@/components/portfolio/import-report";
 import { PositionList } from "@/components/portfolio/position-list";
 import { Summary } from "@/components/portfolio/summary";
+import { SyncButton } from "@/components/portfolio/sync-button";
 import { ValueChart } from "@/components/portfolio/value-chart";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/route-states";
 import { Button } from "@/components/ui/button";
@@ -25,12 +24,10 @@ import {
   opportunitiesQuery,
   portfolioQuery,
   positionLevelsQuery,
-  refreshPortfolio,
 } from "@/lib/data";
 import { formatDateTime } from "@/lib/format";
-import { getMessages, useI18n } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18n";
 import { pageMeta } from "@/lib/page-meta";
-import { syncNow } from "@/lib/portfolio.functions";
 import { isChartRange } from "@/lib/portfolio/chart-range";
 import { computeBook, titleKey, valueBook } from "@/lib/portfolio/compute";
 import type { SheetFailure } from "@/lib/portfolio/report";
@@ -225,28 +222,6 @@ function PortfolioPage() {
         </>
       )}
     </>
-  );
-}
-
-function SyncButton() {
-  const { m } = useI18n();
-  const queryClient = useQueryClient();
-  const run = useServerFn(syncNow);
-  const { mutate, isPending } = useMutation({
-    mutationFn: () => run(),
-    onSuccess: async ({ error }) => {
-      await refreshPortfolio(queryClient);
-      const texts = getMessages().portfolio;
-      if (error) toast.error(texts.failures[error]);
-      else toast.success(texts.synced);
-    },
-    onError: () => toast.error(getMessages().portfolio.syncFailed),
-  });
-  return (
-    <Button onClick={() => mutate()} disabled={isPending}>
-      <RefreshCw className={isPending ? "animate-spin" : ""} aria-hidden="true" />
-      {isPending ? m.portfolio.syncing : m.portfolio.sync}
-    </Button>
   );
 }
 

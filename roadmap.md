@@ -92,3 +92,21 @@
 - [x] Stop suiveur : plus haute clôture depuis l'achat - 3 x ATR 14, multiple réglable dans Réglages, section Ventes
 - [x] Stop manuel sur une position du Portefeuille, prioritaire quand il est plus haut
 - [x] Objectif d'une position : saisi à la main dans le Portefeuille, repris de l'opportunité suivie par défaut, sinon « Définir un objectif » et aucune ligne
+
+## Tickets d'ordre
+
+- [x] Ticket : règle de quantité, montant, risque, avertissements, copie
+- [x] Bouton « Préparer l'ordre » : opportunités d'achat et lignes du Portefeuille
+- [x] Page « Ordres » et nombre de tickets en attente sur le Tableau de bord
+- [x] Confirmation par la synchronisation, exécution partielle, choix du mouvement, question après 14 jours
+- [x] Stop, objectif, opportunité suivie et Journal mis à jour à la confirmation
+
+## Cartes de vente
+
+- [x] Six signaux sur les titres détenus : stop touché, objectif atteint, tendance cassée, valorisation tendue, position trop lourde, fondamentaux dégradés
+- [x] Activation et seuils dans Réglages, section Ventes
+- [x] Une seule carte par titre, classée « Protection » ou « Prise de bénéfices »
+- [x] Vérification chaque matin avec le scan et à chaque synchronisation du portefeuille
+- [x] « Préparer l'ordre » sur la carte, fermée quand la vente est confirmée
+- [ ] Publier : la vérification du matin, les alertes de vente et la confirmation du lundi démarrent après publication
+- [ ] Notes manquantes : 13 des 16 positions n'ont pas d'analyse fondamentale, donc pas de signal « valorisation » ni « fondamentaux » ; attend que le propriétaire les analyse

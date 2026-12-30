@@ -1,14 +1,14 @@
 import { createWorkflow } from "@lovable.dev/workflows-sdk";
 
-import { scanBourseV1 } from "./v1";
+import { scanBourseV2 } from "./v2";
 
 export const scanBourse = createWorkflow({
   id: "scan-bourse",
-  version: "v2",
+  version: "v3",
   description:
-    "Lit les cours quotidiens des actions de l'univers et publie les signaux de repli et de cassure.",
+    "Lit les cours quotidiens des actions de l'univers et publie les signaux d'achat et de vente.",
 })
-  .previousVersions([scanBourseV1])
+  .previousVersions([scanBourseV2])
   .handler(async (ctx) => {
     const plan = await ctx.step(
       "load-universe",
@@ -89,6 +89,39 @@ export const scanBourse = createWorkflow({
 - Passe après l'analyse des cours : la note sert aux signaux du lendemain et aux fiches.
 - Note un poste absent ou ambigu comme inconnu, sans jamais l'estimer.`,
             group: { id: "companies", label: "Sociétés européennes" },
+          },
+        },
+      );
+    }
+
+    const owners = await ctx.step(
+      "find-holders",
+      async () => (await import("@/lib/sales.server")).holders(),
+      {
+        retry: { maxAttempts: 3, backoff: "fixed", baseMs: 5000 },
+        meta: {
+          title: "Trouver les portefeuilles",
+          description: "Cherche les personnes dont le portefeuille a déjà été importé.",
+        },
+      },
+    );
+
+    for (const userId of owners) {
+      await ctx.step(
+        `check-sales-${userId}`,
+        async () => (await import("@/lib/sales.server")).checkSales(userId),
+        {
+          timeout: 240000,
+          retry: { maxAttempts: 3, backoff: "fixed", baseMs: 30000 },
+          meta: {
+            title: "Vérifier les titres détenus",
+            description: `Cherche les raisons de vendre chaque titre du portefeuille, avec les Réglages de la section Ventes.
+- Vérifie six signaux : stop touché, objectif atteint, tendance cassée, valorisation tendue, position trop lourde, fondamentaux dégradés.
+- Prend les cours que le scan vient de lire, ou ceux de Yahoo pour les autres titres.
+- Garde une seule carte par titre, avec tous ses signaux, et la retire quand il n'en reste aucun.
+- Ne montre pas de nouveau un signal ignoré ou déjà suivi d'une vente, tant qu'il n'a pas disparu.
+- Laisse la carte telle quelle quand les cours récents d'un titre sont illisibles.`,
+            group: { id: "portfolios", label: "Portefeuilles" },
           },
         },
       );

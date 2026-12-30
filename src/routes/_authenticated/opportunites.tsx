@@ -6,8 +6,9 @@ import { AnalysisSearch } from "@/components/analysis-search";
 import { OpportunityCard } from "@/components/opportunity-card";
 import { PageHeader } from "@/components/page-header";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/route-states";
+import { SaleCards } from "@/components/sale-cards";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { holdingsQuery, opportunitiesQuery } from "@/lib/data";
+import { holdingsQuery, opportunitiesQuery, portfolioQuery, salesQuery } from "@/lib/data";
 import { useI18n } from "@/lib/i18n";
 import { pageMeta } from "@/lib/page-meta";
 import { isHeld } from "@/lib/portfolio/held";
@@ -19,6 +20,8 @@ export const Route = createFileRoute("/_authenticated/opportunites")({
     Promise.all([
       queryClient.ensureQueryData(opportunitiesQuery),
       queryClient.ensureQueryData(holdingsQuery),
+      queryClient.ensureQueryData(salesQuery),
+      queryClient.ensureQueryData(portfolioQuery),
     ]),
   component: OpportunitiesPage,
   pendingComponent: RoutePending,
@@ -33,20 +36,21 @@ const MARKETS = [
 
 function OpportunitiesPage() {
   const { m } = useI18n();
-  const [{ data }, { data: holdings }] = useSuspenseQueries({
-    queries: [opportunitiesQuery, holdingsQuery],
+  const [{ data }, { data: holdings }, { data: sales }] = useSuspenseQueries({
+    queries: [opportunitiesQuery, holdingsQuery, salesQuery],
   });
   const { marche } = Route.useSearch();
   const navigate = Route.useNavigate();
+  const toSell = sales.filter((card) => card.active).length;
 
   return (
     <>
       <PageHeader title={m.nav.opportunities} />
       <Tabs
-        value={marche === "crypto" ? "crypto" : "bourse"}
+        value={marche === "crypto" || marche === "ventes" ? marche : "bourse"}
         onValueChange={(value) => void navigate({ to: ".", search: { marche: value } })}
       >
-        <TabsList className="grid h-12 w-full grid-cols-2 md:inline-grid md:h-11 md:w-auto">
+        <TabsList className="grid h-12 w-full grid-cols-3 md:inline-grid md:h-11 md:w-auto">
           {MARKETS.map((market) => (
             <TabsTrigger
               key={market.value}
@@ -56,7 +60,14 @@ function OpportunitiesPage() {
               {m.opportunities[market.label]}
             </TabsTrigger>
           ))}
+          <TabsTrigger value="ventes" className="h-full min-w-0 px-2 md:px-5">
+            {m.opportunities.sales}
+            {toSell > 0 && ` (${toSell})`}
+          </TabsTrigger>
         </TabsList>
+        <TabsContent value="ventes" className="mt-5">
+          <SaleCards />
+        </TabsContent>
         {MARKETS.map((market) => {
           const list = data.filter(
             (o) => (o.asset_type === "crypto") === (market.value === "crypto"),

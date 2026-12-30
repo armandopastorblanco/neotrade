@@ -35,6 +35,14 @@ export function alertText(
         detail: match ? write(match.direction, opportunityText(match, lang).horizon) : "",
       };
     }
+    case "vente":
+      return {
+        title: m.alerts.sale(alert.symbol),
+        detail: m.alerts.saleDetail(
+          m.sales.category[alert.category],
+          alert.signals.map((kind) => m.sales.signal[kind].toLowerCase()).join(", "),
+        ),
+      };
     case "stop":
       return { title: m.alerts.noStop(alert.symbol), detail: m.alerts.noStopDetail };
     case "risque":

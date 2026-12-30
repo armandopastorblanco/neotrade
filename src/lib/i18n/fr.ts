@@ -1,6 +1,8 @@
 import type { Criterion, NotRated, ReportFailure } from "@/lib/fundamentals";
 import type { Channel, Profile } from "@/lib/preferences";
+import type { OrderStatus, OrderType } from "@/lib/orders";
 import type { SheetFailure } from "@/lib/portfolio/report";
+import type { SaleCategory, SaleKind } from "@/lib/sales";
 import type { ChartLineKind, ChartPeriod } from "@/lib/scan/chart";
 import type { Blocked, CheckState, Checks, PriceProblem } from "@/lib/scan/recommendation";
 import type { Sector } from "@/lib/sectors";
@@ -39,6 +41,10 @@ export const fr = {
     languageNotSaved: "La langue n'a pas été enregistrée dans votre compte.",
   },
   meta: {
+    orders: {
+      title: "Ordres",
+      description: "Vos ordres à saisir chez Revolut et leur confirmation.",
+    },
     portfolio: {
       title: "Portefeuille",
       description: "Valeur, positions, plus-values et dividendes de votre portefeuille.",
@@ -83,6 +89,7 @@ export const fr = {
     },
   },
   nav: {
+    orders: "Ordres",
     menu: "Menu",
     openMenu: "Ouvrir le menu",
     main: "Navigation principale",
@@ -112,6 +119,8 @@ export const fr = {
   } as Record<Emotion, string>,
   levels: { stop: "Stop", entry: "Entrée", target: "Objectif", exit: "Sortie", size: "Taille" },
   dashboard: {
+    waitingOrders: "Ordres en attente",
+    ordersToCheck: (n: number) => `${n} à vérifier`,
     capital: "Capital actuel",
     onClosed: "sur les trades clôturés",
     curveLater: "La courbe de votre capital s'affichera après votre premier trade clôturé.",
@@ -133,6 +142,8 @@ export const fr = {
     rewardRisk: "gain/risque",
   },
   alerts: {
+    sale: (name: string) => `${name} : signal de vente`,
+    saleDetail: (category: string, signals: string) => `${category} : ${signals}.`,
     opportunity: (symbol: string) => `${symbol} : nouvelle opportunité`,
     opportunityDetail: (direction: Direction, horizon: string) =>
       `Actif de votre watchlist, ${direction === "achat" ? "à l'achat" : "à la vente"}, ${horizon}.`,
@@ -153,6 +164,7 @@ export const fr = {
     digest: (n: number) => (n > 1 ? `${n} alertes aujourd'hui` : "1 alerte aujourd'hui"),
   },
   opportunities: {
+    sales: "Ventes",
     held: "Déjà en portefeuille",
     demo: "Exemples fictifs : ces prix et ces thèses ne sont pas des conseils d'investissement.",
     stocks: "Bourse",
@@ -217,6 +229,7 @@ export const fr = {
     failed: "L'ajout a échoué. Réessayez.",
   },
   journal: {
+    orderSource: "Ordre NeoTrade",
     sortBy: "Trier par",
     sortOptions: {
       gain: "Gain réalisé",
@@ -391,6 +404,11 @@ export const fr = {
     } as Record<string, string>,
   },
   rules: {
+    sell_valuation_stars: "Valorisation : étoiles au maximum",
+    sell_gain_percent: "Valorisation : plus-value latente supérieure à",
+    sell_weight_percent: "Poids maximal d'une ligne",
+    sell_star_drop: "Baisse de la note (étoiles)",
+    sell_min_stars: "Note globale minimale",
     max_open_positions: "Positions ouvertes, au maximum",
     max_sector_percent: "Exposition par secteur, au maximum",
     min_market_cap: "Capitalisation minimale",
@@ -426,6 +444,16 @@ export const fr = {
     realEstate: "Immobilier",
   } as Record<Sector, string>,
   control: {
+    salesCount: (n: number) => (n > 1 ? `${n} signaux actifs` : `${n} signal actif`),
+    salesSignals: "Signaux de vente",
+    saleHints: {
+      stop: "Clôture sous le stop suiveur, ou sous votre stop manuel s'il est plus haut.",
+      target: "Clôture au niveau de l'objectif ou au-dessus, si vous en avez défini un.",
+      trend: "Clôture sous la moyenne mobile longue.",
+      valuation: "Titre cher et forte plus-value latente, les deux à la fois.",
+      weight: "La ligne pèse trop dans la valeur du portefeuille.",
+      fundamentals: "Note globale en baisse depuis l'analyse précédente, ou sous le minimum.",
+    } as Record<SaleKind, string>,
     intro: "Ce que le scan cherche, ce qu'il vous propose et ce qui vous alerte.",
     version: (n: number) => `Version ${n}`,
     profiles: "Profil",
@@ -466,7 +494,6 @@ export const fr = {
     marketCapUnit: "Md",
     marketCapHint: "En milliards, dans la devise du titre. 0 pour ne rien filtrer.",
     sales: "Ventes",
-    salesSummary: (atr: string) => `Stop suiveur à ${atr} ATR`,
     salesHint:
       "Sur un titre détenu, le stop suiveur vaut la plus haute clôture depuis l'achat, moins ce multiple d'ATR. Il monte mais ne redescend jamais. Un stop manuel plus haut, saisi dans le Portefeuille, s'applique à sa place.",
     fundamental: "Fondamental",
@@ -721,6 +748,180 @@ export const fr = {
       badWeight: "Indiquez un poids entre 0 et 10.",
       noWeight: "Donnez un poids à au moins 3 critères.",
     },
+  },
+  sales: {
+    none: "Aucun signal de vente sur vos titres.",
+    noPortfolio: "Importez d'abord votre portefeuille : les cartes de vente concernent vos titres.",
+    checked: (date: string) => `Dernière vérification : ${date}`,
+    neverChecked: "Vos titres n'ont pas encore été vérifiés.",
+    schedule: "Ensuite chaque matin avec le scan, et à chaque synchronisation du portefeuille.",
+    check: "Vérifier maintenant",
+    checking: "Lecture des cours…",
+    done: (n: number) => (n > 1 ? `${n} titres ont un signal` : `${n} titre a un signal`),
+    checkFailed: "La vérification n'a pas abouti. Réessayez.",
+    unread: (names: string) => `Cours récents illisibles, non vérifiés : ${names}.`,
+    category: { protection: "Protection", benefices: "Prise de bénéfices" } as Record<
+      SaleCategory,
+      string
+    >,
+    signal: {
+      stop: "Stop touché",
+      target: "Objectif atteint",
+      trend: "Tendance cassée",
+      valuation: "Valorisation tendue",
+      weight: "Position trop lourde",
+      fundamentals: "Fondamentaux dégradés",
+    } as Record<SaleKind, string>,
+    detail: {
+      stop: (close: string, stop: string) => `Clôture ${close}, sous le stop suiveur ${stop}.`,
+      manualStop: (close: string, stop: string) =>
+        `Clôture ${close}, sous votre stop manuel ${stop}.`,
+      target: (close: string, target: string) => `Clôture ${close} pour un objectif de ${target}.`,
+      trend: (close: string, average: string, days: number) =>
+        `Clôture ${close}, sous la MM${days} ${average}.`,
+      valuation: (stars: string, gain: string, limit: string) =>
+        `Valorisation à ${stars} sur 5 et plus-value latente de ${gain} (seuil ${limit}).`,
+      weight: (weight: string, limit: string) =>
+        `${weight} du portefeuille, pour une limite de ${limit}.`,
+      fell: (before: string, score: string) => `Note globale passée de ${before} à ${score} sur 5.`,
+      low: (score: string, minimum: string) =>
+        `Note globale de ${score} sur 5, sous le minimum de ${minimum}.`,
+    },
+    signals: "Signaux",
+    close: "Dernière clôture",
+    gain: "Plus-value latente",
+    weight: "Poids",
+    since: "Carte du",
+    ignored: "Ignorée",
+    answerFailed: "Votre choix n'a pas été enregistré. Réessayez.",
+  },
+  orders: {
+    prepare: "Préparer l'ordre",
+    prepareFor: (name: string) => `Préparer un ordre sur ${name}`,
+    manual: "À saisir vous-même dans Revolut : NeoTrade n'envoie aucun ordre.",
+    side: { achat: "Renforcer", vente: "Vendre" } as Record<Direction, string>,
+    name: "Titre",
+    ticker: "Ticker Revolut",
+    direction: "Sens",
+    orderType: "Type d'ordre",
+    type: { limite: "Limite", marche: "Au marché" } as Record<OrderType, string>,
+    quantity: "Quantité",
+    limitPrice: "Prix limite",
+    expectedPrice: "Prix estimé",
+    stop: "Stop",
+    target: "Objectif",
+    amount: "Montant estimé",
+    risk: "Risque si le stop est touché",
+    riskLeft: "Risque des actions gardées",
+    ofCapital: (percent: string) => `${percent} du capital`,
+    noStop: "Indiquez un stop",
+    noRate: "Taux de change indisponible",
+    held: (quantity: string) => `Vous détenez ${quantity}.`,
+    wholeOnly: "Un ordre limite se passe en actions entières",
+    needStop: "Indiquez un stop : la quantité se calculera avec vos Réglages.",
+    fromSettings: (percent: string) => `Calculée pour risquer ${percent} du capital au maximum.`,
+    recompute: "Recalculer avec mes Réglages",
+    stopAbove: "Le stop doit être sous le prix d'achat.",
+    targetBelow: "L'objectif doit être au-dessus du prix d'achat.",
+    optional: "Facultatif",
+    note: "Note",
+    stopPlaced: "Stop placé chez Revolut",
+    warnings: "À vérifier avant de passer l'ordre",
+    warning: {
+      tooBig: (risk: string) =>
+        `Une seule action risquerait ${risk}, plus que votre limite : la quantité est arrondie à 0.`,
+      useFraction: (quantity: string) => `Passer au marché avec ${quantity} action`,
+      useOne: "Acheter 1 action quand même",
+      belowOne: (held: string) =>
+        `Vous détenez ${held} action, moins d'une entière : un ordre limite ne peut pas la vendre.`,
+      useMarket: "Passer au marché",
+      fraction: (rest: string) =>
+        `Il vous restera une fraction de ${rest} action : un ordre limite ne peut pas la vendre.`,
+      alsoRest: (rest: string) => `Préparer aussi un ticket au marché pour ${rest} action`,
+      risk: (share: string, limit: string) =>
+        `Risque de ${share} du capital, au-dessus de votre limite de ${limit}.`,
+      oversell: (held: string) => `Vous ne détenez que ${held} actions.`,
+      positions: (count: number, limit: number) =>
+        `Vous avez déjà ${count} positions, pour une limite de ${limit}.`,
+      sector: (sector: string, share: string, limit: string) =>
+        `${sector} pèserait ${share} du capital, au-dessus de votre limite de ${limit}.`,
+      cash: (cash: string) => `Vos espèces estimées sont de ${cash} : elles ne suffisent pas.`,
+      earnings: (date: string) => `Résultats proches : ${date}.`,
+      held: "Ce titre est déjà en portefeuille.",
+      pending: (n: number) =>
+        n > 1
+          ? `${n} tickets sont déjà en cours sur ce titre.`
+          : "Un ticket est déjà en cours sur ce titre.",
+    },
+    copy: (label: string) => `Copier : ${label}`,
+    copyAll: "Tout copier",
+    copied: "Copié",
+    copyFailed: "La copie n'a pas fonctionné. Sélectionnez la valeur à la main.",
+    save: "Enregistrer le ticket",
+    placed: "J'ai passé l'ordre",
+    saved: "Ticket enregistré dans Ordres",
+    savedPlaced: "Ordre noté comme passé chez Revolut",
+    seeOrders: "Voir",
+    saveFailed: "Le ticket n'a pas été enregistré. Réessayez.",
+    needPosition: "Ce titre n'est plus dans votre portefeuille.",
+    associateTitle: "Associez d'abord ce titre",
+    associateText: (name: string) =>
+      `NeoTrade ne connaît pas le ticker de ${name} chez Revolut. Ouvrez la fiche du titre dans Revolut et recopiez son ticker.`,
+    associateAction: "Associer",
+    associating: "Lecture des cours…",
+    badTicker: "Indiquez le ticker affiché par Revolut : lettres et chiffres.",
+    taken: "Ce ticker est déjà associé à un autre titre, dans le Portefeuille, onglet Import.",
+    severalTickers:
+      "Plusieurs tickers Revolut sont associés à ce titre. Choisissez celui de l'ordre.",
+    associatePosition: "Associez d'abord ce titre dans l'onglet Import.",
+    open: "Tickets en cours",
+    history: "Historique",
+    noOpen:
+      "Aucun ticket en cours. Préparez un ordre depuis une opportunité, une carte de vente ou le Portefeuille.",
+    noHistory: "Les ordres confirmés, annulés ou expirés s'afficheront ici.",
+    status: {
+      brouillon: "Brouillon",
+      passe: "Passé chez Revolut",
+      partiel: "Partiellement exécuté",
+      confirme: "Confirmé",
+      annule: "Annulé",
+      expire: "Expiré",
+    } as Record<OrderStatus, string>,
+    createdOn: (date: string) => `Préparé le ${date}`,
+    placedOn: (date: string) => `passé le ${date}`,
+    executedOn: (date: string) => `exécuté le ${date}`,
+    executed: "Exécuté",
+    remaining: "Reste",
+    of: (done: string, total: string) => `${done} sur ${total}`,
+    realPrice: "Prix réel",
+    gap: "Écart avec le prix prévu",
+    lastSync: (date: string) => `Dernière synchronisation du portefeuille : ${date}.`,
+    neverSynced: "Le portefeuille n'a jamais été synchronisé.",
+    edit: "Modifier",
+    remove: "Supprimer",
+    removed: "Ticket supprimé",
+    cancel: "Annuler l'ordre",
+    expire: "Ordre expiré",
+    link: "Associer à la main",
+    updateFailed:
+      "Le ticket n'a pas été modifié : il a peut-être changé entre-temps. Rechargez la page.",
+    askWhich: "Plusieurs mouvements importés peuvent correspondre. Lesquels sont cet ordre ?",
+    askOne: "Ce mouvement peut confirmer plusieurs tickets. Est-ce cet ordre ?",
+    confirmChoice: "Confirmer",
+    noneOfThem: "Aucun",
+    movement: (date: string, quantity: string, price: string) => `${date} : ${quantity} à ${price}`,
+    linkTitle: (name: string) => `Mouvements de ${name}`,
+    linkText:
+      "Cochez ceux qui correspondent à cet ordre. Un mouvement ne confirme qu'un seul ticket.",
+    linkNone:
+      "Aucun mouvement libre dans ce sens sur ce titre. Synchronisez d'abord le portefeuille.",
+    linked: "Mouvement associé",
+    linkGone: "Ce mouvement ou ce ticket n'est plus disponible. Rechargez la page.",
+    ask14: "Aucun mouvement correspondant depuis 14 jours. Où en est cet ordre ?",
+    stillWaiting: "Toujours en attente",
+    cancelled: "Annulé",
+    summary: (planned: string, real: string, gap: string) =>
+      `prévu ${planned}, réel ${real} (${gap})`,
   },
   portfolio: {
     total: "Valeur du portefeuille",

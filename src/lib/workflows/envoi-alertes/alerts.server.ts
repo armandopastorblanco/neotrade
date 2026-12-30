@@ -9,6 +9,7 @@ import { es } from "@/lib/i18n/es";
 import { fr } from "@/lib/i18n/fr";
 import { readPreferences } from "@/lib/preferences";
 import { sendPush } from "@/lib/push.server";
+import { activeSales } from "@/lib/sales";
 import { sectorOf, type Sector } from "@/lib/sectors";
 import {
   capitalOf,
@@ -40,7 +41,7 @@ export async function peopleToAlert(now: string): Promise<{ day: string; userIds
 export async function sendAlerts(
   userId: string,
   day: string,
-  { requested = false } = {},
+  { sales = false } = {},
 ): Promise<{ alerts: number; email: boolean; devices: number }> {
   const [
     row,
@@ -54,6 +55,7 @@ export async function sendAlerts(
     portfolio,
     positions,
     awaited,
+    cards,
   ] = await Promise.all([
     supabaseAdmin.from("settings").select("*").eq("user_id", userId).single(),
     supabaseAdmin.from("user_roles").select("role").eq("user_id", userId).eq("role", "admin"),
@@ -102,6 +104,11 @@ export async function sendAlerts(
       .select("symbol, exchange")
       .eq("user_id", userId)
       .limit(1000),
+    supabaseAdmin
+      .from("sell_cards")
+      .select("id, name, published_on, signals, answered_kinds")
+      .eq("user_id", userId)
+      .limit(1000),
   ]);
   for (const { error } of [
     row,
@@ -115,6 +122,7 @@ export async function sendAlerts(
     portfolio,
     positions,
     awaited,
+    cards,
   ])
     if (error) throw error;
   if (!row.data) throw new Error("These settings no longer exist.");
@@ -159,7 +167,8 @@ export async function sendAlerts(
       ...w,
       asset_type: w.asset_type as AssetType,
     })),
-    awaited: requested ? (awaited.data ?? []) : [],
+    awaited: awaited.data ?? [],
+    sales: sales ? activeSales(cards.data ?? []) : [],
     trades: journal,
     capital,
     riskPercent: preferences.risk_percent,

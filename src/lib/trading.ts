@@ -1,4 +1,5 @@
 import type { Lang } from "@/lib/i18n";
+import type { SaleCategory, SaleKind } from "@/lib/sales";
 import type { Sector } from "@/lib/sectors";
 
 export type AssetType = "action" | "etf" | "crypto";
@@ -213,6 +214,7 @@ export type Alert = { id: string; date: string } & (
       watched: boolean;
       awaited: boolean;
     }
+  | { kind: "vente"; symbol: string; category: SaleCategory; signals: SaleKind[] }
   | { kind: "stop"; symbol: string }
   | { kind: "risque"; symbol: string; share: number; limit: number }
   | { kind: "serie"; count: number }
@@ -280,6 +282,14 @@ export interface AlertInput {
   }[];
   /** Stocks whose next signal the person asked to hear about. */
   awaited: { symbol: string; exchange: string }[];
+  /** Active sell cards of the held stocks. */
+  sales?: {
+    id: string;
+    name: string;
+    published_on: string;
+    category: SaleCategory;
+    kinds: SaleKind[];
+  }[];
   watchlist: { symbol: string; asset_type: AssetType }[];
   trades: TradeLike[];
   capital: number;
@@ -312,6 +322,16 @@ export function computeAlerts(input: AlertInput): Alert[] {
       date: o.published_on,
     });
   }
+
+  for (const s of input.sales ?? [])
+    alerts.push({
+      id: `vente-${s.id}`,
+      kind: "vente",
+      symbol: s.name,
+      category: s.category,
+      signals: s.kinds,
+      date: s.published_on,
+    });
 
   for (const t of trades) {
     if (t.exit_price !== null) continue;
@@ -365,8 +385,12 @@ export function computeAlerts(input: AlertInput): Alert[] {
   return alerts.sort((a, b) => b.date.localeCompare(a.date));
 }
 
-/** Awaited signals first, then problems on open positions, watched assets and other signals. */
-const priority = (a: Alert) => (a.kind !== "opportunite" ? 1 : a.awaited ? 0 : a.watched ? 2 : 3);
+/** Reasons to protect a position first, then awaited signals, problems on open positions, the rest. */
+function priority(a: Alert): number {
+  if (a.kind === "vente") return a.category === "protection" ? 0 : 2;
+  if (a.kind !== "opportunite") return 2;
+  return a.awaited ? 1 : a.watched ? 3 : 4;
+}
 
 /** At most `max` alerts for each day, and none for today before the chosen hour. */
 export function limitAlerts(

@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 
 import { ChartButton } from "@/components/chart-button";
+import { OrderButton } from "@/components/orders/order-button";
 import { PositionLevel } from "@/components/portfolio/position-level";
 import { nameOf, TitleName, tone, type MappingsByKey } from "@/components/portfolio/shared";
 import { Stars } from "@/components/stars";
@@ -107,6 +108,16 @@ export function PositionList({
             }}
           />
         )}
+        <OrderButton
+          size="sm"
+          draft={{
+            symbol: mapping?.symbol ?? null,
+            name: nameOf(byKey, p),
+            currency: p.currency,
+            ticker: p.ticker,
+            direction: null,
+          }}
+        />
         <PositionLevel kind="stop" position={p} name={nameOf(byKey, p)} value={stop} />
         <PositionLevel
           kind="target"

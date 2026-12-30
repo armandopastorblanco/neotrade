@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient, useSuspenseQueries } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import {
   BellRing,
   ChartNoAxesColumn,
@@ -34,6 +35,7 @@ import {
   holdingsQuery,
   isAdminQuery,
   opportunitiesQuery,
+  salesQuery,
   saveSettings,
   settingsQuery,
   universeQuery,
@@ -56,6 +58,8 @@ import {
   type NumberKey,
   type Preferences,
 } from "@/lib/preferences";
+import { SALE_KINDS, type SaleKind } from "@/lib/sales";
+import { checkSalesNow } from "@/lib/sales.functions";
 import { EXCHANGES } from "@/lib/scan/exchanges";
 import { SECTORS } from "@/lib/sectors";
 import { CURRENCIES } from "@/lib/trading";
@@ -76,10 +80,30 @@ const FIELDS: Record<string, (keyof Preferences)[]> = {
   reward: ["min_reward_risk", "reward_multiple", "atr_multiple"],
   markets: ["scan_exchanges"],
   signals: ["volume_threshold", "min_market_cap", ...ADVANCED],
-  sales: ["trailing_atr_multiple"],
+  sales: [
+    "trailing_atr_multiple",
+    "sell_valuation_stars",
+    "sell_gain_percent",
+    "sell_weight_percent",
+    "sell_star_drop",
+    "sell_min_stars",
+  ],
   fundamental: ["min_stars", "fundamental_grid"],
   notifications: ["max_daily_alerts"],
 };
+/** Each sell signal, with its switch and its own limits. */
+const SALE_FIELDS: Record<SaleKind, { on: SaleSwitch; limits: NumberKey[] }> = {
+  stop: { on: "sell_stop_enabled", limits: ["trailing_atr_multiple"] },
+  target: { on: "sell_target_enabled", limits: [] },
+  trend: { on: "sell_trend_enabled", limits: [] },
+  valuation: {
+    on: "sell_valuation_enabled",
+    limits: ["sell_valuation_stars", "sell_gain_percent"],
+  },
+  weight: { on: "sell_weight_enabled", limits: ["sell_weight_percent"] },
+  fundamentals: { on: "sell_fundamentals_enabled", limits: ["sell_star_drop", "sell_min_stars"] },
+};
+type SaleSwitch = Extract<keyof Preferences, `sell_${string}_enabled`>;
 const REGIONS = [
   { label: "us", codes: EXCHANGE_CODES.filter((c) => EXCHANGES[c]?.currency === "USD") },
   { label: "europe", codes: EXCHANGE_CODES.filter((c) => EXCHANGES[c]?.currency === "EUR") },
@@ -110,6 +134,7 @@ export function ControlCenter() {
   const [checked, setChecked] = useState(false);
   const [opened, setOpened] = useState<string[]>(["risk"]);
   const [previewing, setPreviewing] = useState(false);
+  const checkSales = useServerFn(checkSalesNow);
   const { base, draft, round } = form;
   const changes = changedFields(base, draft);
   const invalid = invalidFields(draft);
@@ -124,7 +149,7 @@ export function ControlCenter() {
 
   const save = useMutation({
     mutationFn: saveSettings,
-    onSuccess: async () => {
+    onSuccess: async (_, { before, after }) => {
       const saved = await queryClient.fetchQuery({ ...settingsQuery, staleTime: 0 });
       setForm((f) => ({ base: saved, draft: saved, round: f.round + 1 }));
       setPreviewing(false);
@@ -134,6 +159,20 @@ export function ControlCenter() {
         queryClient.invalidateQueries({ queryKey: opportunitiesQuery.queryKey }),
         queryClient.invalidateQueries({ queryKey: ["fundamental-report"] }),
       ]);
+      const movesSales = changedFields(before, after).some(
+        (key) =>
+          key.startsWith("sell_") ||
+          key === "trailing_atr_multiple" ||
+          key === "atr_days" ||
+          key === "long_average_days",
+      );
+      if (!movesSales || !held.syncedAt) return;
+      try {
+        await checkSales();
+        await queryClient.invalidateQueries({ queryKey: salesQuery.queryKey });
+      } catch (error) {
+        console.error(error); // The settings are saved, and the next morning checks again.
+      }
     },
     onError: () => toast.error(getMessages().settings.failed),
   });
@@ -447,10 +486,36 @@ export function ControlCenter() {
         <Section
           icon={HandCoins}
           title={c.sales}
-          {...section("sales", c.salesSummary(shown(draft.trailing_atr_multiple)))}
+          {...section(
+            "sales",
+            c.salesCount(SALE_KINDS.filter((kind) => draft[SALE_FIELDS[kind].on]).length),
+          )}
         >
-          <div className="grid gap-4 sm:grid-cols-2">{number("trailing_atr_multiple")}</div>
-          <p className="max-w-prose text-sm text-muted-foreground">{c.salesHint}</p>
+          <div role="group" aria-label={c.salesSignals} className="divide-y">
+            {SALE_KINDS.map((kind) => {
+              const { on, limits } = SALE_FIELDS[kind];
+              return (
+                <div key={kind} className="space-y-3 py-4 first:pt-0 last:pb-0">
+                  <SwitchRow
+                    label={m.sales.signal[kind]}
+                    hint={c.saleHints[kind]}
+                    checked={draft[on]}
+                    onChange={(value) => set({ [on]: value })}
+                  />
+                  {limits.length > 0 && (
+                    <div className="grid items-end gap-4 sm:grid-cols-2">
+                      {limits.map((key) =>
+                        number(key, key.endsWith("_percent") ? { suffix: "%" } : {}),
+                      )}
+                    </div>
+                  )}
+                  {kind === "stop" && (
+                    <p className="max-w-prose text-sm text-muted-foreground">{c.salesHint}</p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </Section>
 
         <Section

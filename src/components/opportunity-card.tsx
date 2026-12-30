@@ -13,6 +13,7 @@ import { toast } from "sonner";
 
 import { ChartButton } from "@/components/chart-button";
 import { DirectionTag } from "@/components/direction-tag";
+import { OrderButton } from "@/components/orders/order-button";
 import { PriceLadder } from "@/components/price-ladder";
 import { Stars } from "@/components/stars";
 import { Button } from "@/components/ui/button";
@@ -253,6 +254,20 @@ export function OpportunityCard({
             )}
           </div>
           <div className="mt-2 flex flex-col gap-2">
+            {/* An example has made-up prices, and a closed signal is over. */}
+            {o.direction === "achat" && o.signal_type && !o.closed_on && !ignored && (
+              <OrderButton
+                draft={{
+                  symbol: finnhubSymbol(o.symbol, o.exchange),
+                  name: o.name,
+                  currency: o.currency,
+                  direction: "achat",
+                  opportunityId: o.id,
+                  levels: { price: o.entry_price, stop: o.stop_price, target: o.target_price },
+                  earningsOn: o.earnings_soon ? o.next_earnings_on : null,
+                }}
+              />
+            )}
             <CalculateButton opportunity={o} />
             {place === "list" && (
               <ChartButton

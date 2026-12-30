@@ -6,6 +6,8 @@ export interface Movement {
   ticker: string | null;
   kind: Kind;
   quantity: number | null;
+  /** Per share, before fees. Only read where the amount is not enough. */
+  price?: number | null;
   amount: number | null;
   currency: string | null;
   fx_rate: number | null;

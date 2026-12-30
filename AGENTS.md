@@ -49,3 +49,5 @@ use the editor.
 
 - Portfolio parsing and weighted-average maths live in pure functions under `src/lib/portfolio/`, tested in `src/test/portfolio.test.ts`; only authenticated server functions and the weekly workflow write its owner-scoped tables, because the Sheet address must never reach the browser and each import must be idempotent.
 - Charts only read: `src/lib/scan/chart.server.ts` never saves prices or signals, because looking must not change a signal. Levels are pure in `src/lib/scan/chart.ts`.
+- Orders are never sent to a broker: `src/lib/orders.ts` and `order-match.ts` hold the pure rules, and only `orders.server.ts`, run by the sync, links a movement to a ticket, because a wrong link would falsify a position.
+- Sell rules are pure in `src/lib/sales.ts`; `sales.server.ts` alone writes `sell_cards`, one row per position, because the scan, the sync and the button must agree.

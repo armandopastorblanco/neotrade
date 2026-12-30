@@ -161,12 +161,13 @@ async function signalLines(db: Db, source: Source, userId: string): Promise<Char
 }
 
 /** A price this far from the one of the portfolio belongs to another security. */
-const SAME_PRICE = 1.5;
+export const SAME_PRICE = 1.5;
 
-async function findPosition(db: Db, symbol: string, source: Source, close: number) {
+async function findPosition(db: Db, symbol: string, source: Source, close: number, userId: string) {
   const { data, error } = await db
     .from("portfolio_positions")
     .select("ticker, symbol, name, currency, average_cost, opened_on, last_price")
+    .eq("user_id", userId)
     .limit(1000);
   if (error) throw error;
   const same = data.filter(
@@ -183,13 +184,15 @@ async function findPosition(db: Db, symbol: string, source: Source, close: numbe
 }
 
 /** The stop typed for this very position, not for an earlier one on the same stock. */
-async function manualStop(
+export async function manualStop(
   db: Db,
   position: { ticker: string; currency: string; opened_on: string },
+  userId: string,
 ): Promise<number | null> {
   const { data, error } = await db
     .from("position_stops")
     .select("stop_price")
+    .eq("user_id", userId)
     .eq("ticker", position.ticker)
     .eq("currency", position.currency)
     .eq("opened_on", position.opened_on)
@@ -199,11 +202,12 @@ async function manualStop(
 }
 
 /** The typed target, or the one of the followed opportunity the position comes from. */
-async function targetPrice(db: Db, position: TargetPosition, userId: string) {
+export async function targetPrice(db: Db, position: TargetPosition, userId: string) {
   const [saved, followed] = await Promise.all([
     db
       .from("position_targets")
       .select("ticker, currency, opened_on, target_price")
+      .eq("user_id", userId)
       .eq("ticker", position.ticker)
       .eq("currency", position.currency),
     db
@@ -212,6 +216,7 @@ async function targetPrice(db: Db, position: TargetPosition, userId: string) {
         "symbol, name, exchange, currency, direction, signal_type, published_on, closed_on, target_price, opportunity_statuses!inner(status)",
       )
       .eq("user_id", userId)
+      .eq("opportunity_statuses.user_id", userId)
       .eq("opportunity_statuses.status", "suivie")
       .eq("currency", position.currency)
       .lte("published_on", position.openedOn)
@@ -246,12 +251,12 @@ export async function readChart(input: ChartStock, db: Db, userId: string): Prom
   };
   if (!last || input.type === "crypto") return data;
 
-  const position = await findPosition(db, input.symbol, source, last.close);
+  const position = await findPosition(db, input.symbol, source, last.close, userId);
   if (!position) return data;
   const openedOn = position.opened_on;
   data.lines.push({ kind: "cost", price: position.average_cost });
   const [manual, target] = await Promise.all([
-    manualStop(db, position),
+    manualStop(db, position, userId),
     targetPrice(db, { ...position, openedOn }, userId),
   ]);
   const stop = heldStop(trailingStop(bars, openedOn, rules), manual);

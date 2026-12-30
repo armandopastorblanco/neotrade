@@ -52,6 +52,15 @@ export function formatDate(iso: string): string {
   });
 }
 
+/** The day itself, even today, for the middle of a sentence. */
+export function formatDay(iso: string): string {
+  return new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString(getLocale(), {
+    day: "numeric",
+    month: "short",
+    ...(iso.slice(0, 4) !== todayISO().slice(0, 4) && { year: "numeric" as const }),
+  });
+}
+
 export function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString(getLocale(), {
     day: "numeric",

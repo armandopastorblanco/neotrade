@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 
 import { DirectionTag } from "@/components/direction-tag";
+import { orderGap } from "@/components/orders/order-card";
 import { PageHeader } from "@/components/page-header";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/route-states";
 import { TradeDialog } from "@/components/trade-form";
@@ -30,9 +31,11 @@ import {
 import {
   deleteTrade,
   holdingsQuery,
+  ordersQuery,
   portfolioQuery,
   settingsQuery,
   tradesQuery,
+  type OrderTicket,
   type Trade,
 } from "@/lib/data";
 import {
@@ -45,6 +48,7 @@ import {
 } from "@/lib/format";
 import { getMessages, useI18n } from "@/lib/i18n";
 import { pageMeta } from "@/lib/page-meta";
+import { ordersOf } from "@/lib/orders";
 import { capitalOf, computeStats, tradePnl } from "@/lib/trading";
 import {
   importedJournal,
@@ -68,6 +72,7 @@ export const Route = createFileRoute("/_authenticated/journal")({
       queryClient.ensureQueryData(settingsQuery),
       queryClient.ensureQueryData(holdingsQuery),
       queryClient.ensureQueryData(portfolioQuery),
+      queryClient.ensureQueryData(ordersQuery),
     ]),
   component: JournalPage,
   pendingComponent: RoutePending,
@@ -83,10 +88,15 @@ function JournalPage() {
   const navigate = Route.useNavigate();
   const sort = JOURNAL_SORTS.find((value) => value === search.sort) ?? "date";
   const ascending = search.order === "asc";
-  const [{ data: trades }, { data: settings }, { data: held }, { data: portfolio }] =
-    useSuspenseQueries({
-      queries: [tradesQuery, settingsQuery, holdingsQuery, portfolioQuery],
-    });
+  const [
+    { data: trades },
+    { data: settings },
+    { data: held },
+    { data: portfolio },
+    { data: orders },
+  ] = useSuspenseQueries({
+    queries: [tradesQuery, settingsQuery, holdingsQuery, portfolioQuery, ordersQuery],
+  });
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<Trade | "new" | null>(null);
   const [deleting, setDeleting] = useState<Trade | null>(null);
@@ -315,7 +325,10 @@ function JournalPage() {
                   </p>
                 )}
                 {entry.kind === "sheet" ? (
-                  <ImportedCard trade={entry.trade} />
+                  <ImportedCard
+                    trade={entry.trade}
+                    orders={ordersOf(entry.trade, orders.tickets, orders.executions)}
+                  />
                 ) : (
                   <TradeCard
                     trade={entry.trade}
@@ -370,7 +383,7 @@ function JournalPage() {
   );
 }
 
-function ImportedCard({ trade: t }: { trade: ImportedTrade }) {
+function ImportedCard({ trade: t, orders }: { trade: ImportedTrade; orders: OrderTicket[] }) {
   const { m } = useI18n();
   return (
     <article aria-label={t.symbol} className="h-full rounded-xl border bg-card p-4">
@@ -408,8 +421,30 @@ function ImportedCard({ trade: t }: { trade: ImportedTrade }) {
           </div>
         ))}
       </dl>
+      {orders.map((o) => (
+        <div key={o.id} className="mt-3 border-t pt-3 text-sm">
+          <p className="font-medium">
+            {m.journal.orderSource} · {m.direction[o.direction]}{" "}
+            {formatNumber(o.executed_quantity, 8)}
+            {o.executed_on && `, ${formatDate(o.executed_on)}`}
+          </p>
+          <p className="text-muted-foreground tabular-nums">
+            {m.orders.summary(
+              formatPrice(o.price, o.currency),
+              o.executed_price === null ? "–" : formatPrice(o.executed_price, o.currency),
+              orderGap(o) ?? "–",
+            )}
+            {o.stop_price !== null && `, ${m.levels.stop} ${formatPrice(o.stop_price, o.currency)}`}
+            {o.target_price !== null &&
+              `, ${m.levels.target} ${formatPrice(o.target_price, o.currency)}`}
+          </p>
+          {o.note && <p className="mt-1 break-words whitespace-pre-line">{o.note}</p>}
+        </div>
+      ))}
       <p className="mt-4 text-xs font-medium text-primary">{m.journal.sheetSource}</p>
-      <p className="mt-1 text-xs text-muted-foreground">{m.journal.noNotes}</p>
+      {orders.length === 0 && (
+        <p className="mt-1 text-xs text-muted-foreground">{m.journal.noNotes}</p>
+      )}
     </article>
   );
 }

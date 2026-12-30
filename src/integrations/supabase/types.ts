@@ -264,6 +264,146 @@ export type Database = {
           },
         ]
       }
+      order_executions: {
+        Row: {
+          created_at: string
+          movement_id: string
+          ticket_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          movement_id: string
+          ticket_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          movement_id?: string
+          ticket_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_executions_movement_id_fkey"
+            columns: ["movement_id"]
+            isOneToOne: true
+            referencedRelation: "portfolio_movements"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_executions_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "order_tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      order_tickets: {
+        Row: {
+          asked_at: string | null
+          closed_at: string | null
+          created_at: string
+          currency: string
+          declined_movement_ids: string[]
+          direction: string
+          executed_on: string | null
+          executed_price: number | null
+          executed_quantity: number
+          id: string
+          name: string
+          note: string
+          opportunity_id: string | null
+          order_type: string
+          placed_at: string | null
+          price: number
+          quantity: number
+          sell_card_id: string | null
+          status: string
+          stop_placed: boolean
+          stop_price: number | null
+          symbol: string
+          target_price: number | null
+          ticker: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          asked_at?: string | null
+          closed_at?: string | null
+          created_at?: string
+          currency: string
+          declined_movement_ids?: string[]
+          direction: string
+          executed_on?: string | null
+          executed_price?: number | null
+          executed_quantity?: number
+          id?: string
+          name: string
+          note?: string
+          opportunity_id?: string | null
+          order_type?: string
+          placed_at?: string | null
+          price: number
+          quantity: number
+          sell_card_id?: string | null
+          status?: string
+          stop_placed?: boolean
+          stop_price?: number | null
+          symbol: string
+          target_price?: number | null
+          ticker: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          asked_at?: string | null
+          closed_at?: string | null
+          created_at?: string
+          currency?: string
+          declined_movement_ids?: string[]
+          direction?: string
+          executed_on?: string | null
+          executed_price?: number | null
+          executed_quantity?: number
+          id?: string
+          name?: string
+          note?: string
+          opportunity_id?: string | null
+          order_type?: string
+          placed_at?: string | null
+          price?: number
+          quantity?: number
+          sell_card_id?: string | null
+          status?: string
+          stop_placed?: boolean
+          stop_price?: number | null
+          symbol?: string
+          target_price?: number | null
+          ticker?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_tickets_opportunity_id_fkey"
+            columns: ["opportunity_id"]
+            isOneToOne: false
+            referencedRelation: "opportunities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_tickets_sell_card_id_fkey"
+            columns: ["sell_card_id"]
+            isOneToOne: false
+            referencedRelation: "sell_cards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       portfolio_movements: {
         Row: {
           amount: number | null
@@ -404,6 +544,8 @@ export type Database = {
           error: string | null
           error_detail: string | null
           report: Json | null
+          sales_checked_at: string | null
+          sales_unread: string[]
           synced_at: string | null
           total_eur: number | null
           usd_closes: NonNullable<Json>
@@ -419,6 +561,8 @@ export type Database = {
           error?: string | null
           error_detail?: string | null
           report?: Json | null
+          sales_checked_at?: string | null
+          sales_unread?: string[]
           synced_at?: string | null
           total_eur?: number | null
           usd_closes?: NonNullable<Json>
@@ -433,6 +577,8 @@ export type Database = {
           error?: string | null
           error_detail?: string | null
           report?: Json | null
+          sales_checked_at?: string | null
+          sales_unread?: string[]
           synced_at?: string | null
           total_eur?: number | null
           usd_closes?: NonNullable<Json>
@@ -606,6 +752,67 @@ export type Database = {
         }
         Relationships: []
       }
+      sell_cards: {
+        Row: {
+          answer: string | null
+          answered_kinds: string[]
+          close: number
+          close_on: string
+          created_at: string
+          currency: string
+          gain_percent: number | null
+          id: string
+          name: string
+          opened_on: string
+          published_on: string
+          signals: NonNullable<Json>
+          symbol: string
+          ticker: string
+          updated_at: string
+          user_id: string
+          weight_percent: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          answer?: string | null
+          answered_kinds?: string[]
+          close: number
+          close_on: string
+          created_at?: string
+          currency: string
+          gain_percent?: number | null
+          id?: string
+          name: string
+          opened_on: string
+          published_on: string
+          signals: NonNullable<Json>
+          symbol: string
+          ticker: string
+          updated_at?: string
+          user_id: string
+          weight_percent?: number | null
+        }
+        Update: {
+          answer?: string | null
+          answered_kinds?: string[]
+          close?: number
+          close_on?: string
+          created_at?: string
+          currency?: string
+          gain_percent?: number | null
+          id?: string
+          name?: string
+          opened_on?: string
+          published_on?: string
+          signals?: NonNullable<Json>
+          symbol?: string
+          ticker?: string
+          updated_at?: string
+          user_id?: string
+          weight_percent?: number | null
+        }
+        Relationships: []
+      }
       settings: {
         Row: {
           atr_days: number
@@ -637,6 +844,17 @@ export type Database = {
           scan_asset_types: string[]
           scan_crypto: boolean
           scan_exchanges: string[]
+          sell_fundamentals_enabled: boolean
+          sell_gain_percent: number
+          sell_min_stars: number
+          sell_star_drop: number
+          sell_stop_enabled: boolean
+          sell_target_enabled: boolean
+          sell_trend_enabled: boolean
+          sell_valuation_enabled: boolean
+          sell_valuation_stars: number
+          sell_weight_enabled: boolean
+          sell_weight_percent: number
           short_average_days: number
           trailing_atr_multiple: number
           user_id: string
@@ -675,6 +893,17 @@ export type Database = {
           scan_asset_types?: string[]
           scan_crypto?: boolean
           scan_exchanges?: string[]
+          sell_fundamentals_enabled?: boolean
+          sell_gain_percent?: number
+          sell_min_stars?: number
+          sell_star_drop?: number
+          sell_stop_enabled?: boolean
+          sell_target_enabled?: boolean
+          sell_trend_enabled?: boolean
+          sell_valuation_enabled?: boolean
+          sell_valuation_stars?: number
+          sell_weight_enabled?: boolean
+          sell_weight_percent?: number
           short_average_days?: number
           trailing_atr_multiple?: number
           user_id?: string
@@ -712,6 +941,17 @@ export type Database = {
           scan_asset_types?: string[]
           scan_crypto?: boolean
           scan_exchanges?: string[]
+          sell_fundamentals_enabled?: boolean
+          sell_gain_percent?: number
+          sell_min_stars?: number
+          sell_star_drop?: number
+          sell_stop_enabled?: boolean
+          sell_target_enabled?: boolean
+          sell_trend_enabled?: boolean
+          sell_valuation_enabled?: boolean
+          sell_valuation_stars?: number
+          sell_weight_enabled?: boolean
+          sell_weight_percent?: number
           short_average_days?: number
           trailing_atr_multiple?: number
           user_id?: string
