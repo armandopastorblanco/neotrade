@@ -57,7 +57,7 @@ import {
   uniqueImported,
   type ImportedTrade,
 } from "@/lib/portfolio/journal";
-import { computeBook, titleKey, valueBook } from "@/lib/portfolio/compute";
+import { computeBook, titleKey, totalWithDividends, valueBook } from "@/lib/portfolio/compute";
 import { JOURNAL_SORTS, sortJournal } from "@/lib/portfolio/journal-sort";
 
 export const Route = createFileRoute("/_authenticated/journal")({
@@ -385,6 +385,8 @@ function JournalPage() {
 
 function ImportedCard({ trade: t, orders }: { trade: ImportedTrade; orders: OrderTicket[] }) {
   const { m } = useI18n();
+  const total = totalWithDividends(t.result, t.dividends);
+  const totalEur = totalWithDividends(t.resultEur, t.dividendsEur);
   return (
     <article aria-label={t.symbol} className="h-full rounded-xl border bg-card p-4">
       <header className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
@@ -396,18 +398,34 @@ function ImportedCard({ trade: t, orders }: { trade: ImportedTrade; orders: Orde
             {t.closed_on && ` → ${formatDate(t.closed_on)}`}
           </p>
         </div>
-        {t.result === null ? (
-          <span className="text-sm text-primary">{m.journal.open}</span>
-        ) : (
-          <div
-            className={`text-right font-semibold tabular-nums ${t.result < 0 ? "text-loss" : t.result > 0 ? "text-gain" : ""}`}
+        <div className="text-right tabular-nums">
+          {t.result === null ? (
+            <span className="text-sm text-primary">{m.journal.open}</span>
+          ) : (
+            <div
+              className={`font-semibold ${t.result < 0 ? "text-loss" : t.result > 0 ? "text-gain" : ""}`}
+            >
+              {formatMoney(t.result, t.currency, true)}
+              {t.currency !== "EUR" && t.resultEur !== null && (
+                <p className="text-xs font-normal">{formatMoney(t.resultEur, "EUR", true)}</p>
+              )}
+            </div>
+          )}
+          <p className="mt-2 text-xs font-normal text-muted-foreground">
+            {m.portfolio.position.dividends} : {formatMoney(t.dividends, t.currency, true)}
+          </p>
+          <p
+            className={`mt-1 text-xs font-semibold ${total === null ? "" : total > 0 ? "text-gain" : total < 0 ? "text-loss" : ""}`}
           >
-            {formatMoney(t.result, t.currency, true)}
-            {t.currency !== "EUR" && t.resultEur !== null && (
-              <p className="text-xs font-normal">{formatMoney(t.resultEur, "EUR", true)}</p>
-            )}
-          </div>
-        )}
+            {m.portfolio.position.totalWithDividends} :{" "}
+            {total === null ? "–" : formatMoney(total, t.currency, true)}
+          </p>
+          {t.currency !== "EUR" && totalEur !== null && (
+            <p className="text-xs font-normal text-muted-foreground">
+              {formatMoney(totalEur, "EUR", true)}
+            </p>
+          )}
+        </div>
       </header>
       <dl className="mt-3 grid grid-cols-3 gap-3 text-sm">
         {[

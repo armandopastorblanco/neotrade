@@ -8,7 +8,7 @@ import { Stars } from "@/components/stars";
 import type { Opportunity, PositionLevels } from "@/lib/data";
 import { formatDate, formatMoney, formatNumber, formatPercent, formatPrice } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
-import { titleKey, type ValuedPosition } from "@/lib/portfolio/compute";
+import { titleKey, totalWithDividends, type ValuedPosition } from "@/lib/portfolio/compute";
 import { positionTarget } from "@/lib/portfolio/targets";
 
 type Ratings = Record<string, { stars: number; symbol: string }>;
@@ -37,6 +37,7 @@ export function PositionList({
   const cells = (p: ValuedPosition) => {
     const money = (value: number) => formatMoney(value, p.currency);
     const rating = ratings[titleKey(p)];
+    const total = totalWithDividends(p.gain, p.dividends);
     return {
       quantity: formatNumber(p.quantity, 4),
       cost: formatPrice(p.averageCost, p.currency),
@@ -70,10 +71,15 @@ export function PositionList({
               {formatMoney(p.gain, p.currency, true)}
             </span>
           )}
+          <span className="mt-1 block text-xs font-normal text-muted-foreground">
+            {t.dividends} : {formatMoney(p.dividends, p.currency, true)}
+          </span>
+          <span className={`mt-1 block text-xs font-semibold ${tone(total)}`}>
+            {t.totalWithDividends} : {total === null ? "–" : formatMoney(total, p.currency, true)}
+          </span>
         </span>
       ),
       weight: dash(p.weight, (v) => formatPercent(v)),
-      dividends: p.dividends ? money(p.dividends) : "–",
       rating: rating ? (
         <Link to="/analyse/$symbol" params={{ symbol: rating.symbol }} className="inline-flex">
           <Stars value={rating.stars} className="text-sm" />
@@ -129,16 +135,7 @@ export function PositionList({
       </div>
     );
   };
-  const columns = [
-    "quantity",
-    "cost",
-    "price",
-    "value",
-    "gain",
-    "weight",
-    "dividends",
-    "rating",
-  ] as const;
+  const columns = ["quantity", "cost", "price", "value", "gain", "weight", "rating"] as const;
 
   return (
     <>
@@ -153,14 +150,12 @@ export function PositionList({
                 <span className="min-w-16 text-right font-semibold tabular-nums">{c.gain}</span>
               </div>
               <dl className="mt-3 grid grid-cols-3 gap-x-4 gap-y-2 text-sm tabular-nums">
-                {(["quantity", "cost", "price", "weight", "dividends", "rating"] as const).map(
-                  (key) => (
-                    <div key={key} className="min-w-0">
-                      <dt className="text-xs text-muted-foreground">{t[key]}</dt>
-                      <dd>{c[key]}</dd>
-                    </div>
-                  ),
-                )}
+                {(["quantity", "cost", "price", "weight", "rating"] as const).map((key) => (
+                  <div key={key} className="min-w-0">
+                    <dt className="text-xs text-muted-foreground">{t[key]}</dt>
+                    <dd>{c[key]}</dd>
+                  </div>
+                ))}
               </dl>
               <div className="mt-3">{actions(p)}</div>
             </li>

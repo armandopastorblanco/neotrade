@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { computeBook, pastWeeks, pricesFit, saleStats, valueBook } from "@/lib/portfolio/compute";
+import {
+  computeBook,
+  pastWeeks,
+  pricesFit,
+  saleStats,
+  totalWithDividends,
+  valueBook,
+} from "@/lib/portfolio/compute";
 import { MissingColumns, parseMovements, readAmount, readRate } from "@/lib/portfolio/parse";
 import { importedJournal, journalStats, uniqueImported, latentGain } from "@/lib/portfolio/journal";
 
@@ -23,6 +30,21 @@ describe("Journal depuis le Sheet", () => {
       `${D("01-04")},X,SELL - LIMIT,5,USD 8,USD 39,USD,1.2`,
       `${D("01-05")},X,DIVIDEND,,,USD 2,USD,1.2`,
     ).movements;
+
+  it("additionne les dividendes nets au gain et laisse le total indisponible sans cours", () => {
+    expect(totalWithDividends(14, 2)).toBe(16);
+    expect(totalWithDividends(-20, 5)).toBe(-15);
+    expect(totalWithDividends(null, 5)).toBeNull();
+  });
+
+  it("reprend les dividendes cumulés du titre sur chaque carte importée", () => {
+    const entries = importedJournal(movements(), []);
+    expect(entries).toHaveLength(2);
+    for (const entry of entries) {
+      expect(entry.dividends).toBe(2);
+      expect(entry.dividendsEur).toBeCloseTo(2 / 1.2);
+    }
+  });
 
   it("affiche chaque vente partielle et le solde ouvert, au coût pondéré avec frais, division et retour de capital", () => {
     const entries = importedJournal(movements(), [

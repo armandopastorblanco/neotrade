@@ -71,7 +71,7 @@ export interface Book {
   open: OpenPosition[];
   closed: ClosedPosition[];
   sales: Sale[];
-  dividends: (Title & { year: string; amountEur: number })[];
+  dividends: (Title & { year: string; amount: number; amountEur: number })[];
   titles: TitleCount[];
 }
 
@@ -241,6 +241,7 @@ export function computeBook(movements: Movement[], before = "9999"): Book {
           ticker,
           currency,
           year: day.slice(0, 4),
+          amount,
           amountEur: inEur(amount),
         });
         break;
@@ -352,6 +353,11 @@ export function valueBook(
     };
   }
   return { positions, cashEur, knownEur, totalEur, missing, gain };
+}
+
+/** Gain or loss plus the net dividends already received for the same stock. */
+export function totalWithDividends(gain: number | null, dividends: number): number | null {
+  return gain === null ? null : gain + dividends;
 }
 
 export interface SaleStats {
