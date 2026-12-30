@@ -38,6 +38,7 @@ import {
   orderFigures,
   orderQuantity,
   orderWarnings,
+  quantityForAmount,
   quantityProblem,
   saleQuantity,
   type OrderType,
@@ -148,8 +149,15 @@ export function OrderForm({
         })?.size ?? null)
       : null;
   const allowed = isBuy ? size(false) : null;
+  // Outside the calculator, a purchase aims at its amount setting, not the whole portfolio.
+  const targetAmount =
+    settings.calculator_capital > 0 && capitalRate && rate
+      ? (settings.calculator_capital / capitalRate) * rate
+      : null;
   const suggested = isBuy
-    ? size(type === "limite")
+    ? isPrice(price) && targetAmount !== null
+      ? quantityForAmount(targetAmount, price)
+      : null
     : position && saleQuantity(position.quantity, share, type);
   const quantityText = isTyped ? typed : toInput(suggested);
   const quantity = read(quantityText);
@@ -368,15 +376,17 @@ export function OrderForm({
                   ? isTyped
                     ? undefined
                     : suggested === null
-                      ? t.needStop
-                      : t.fromSettings(formatPercent(settings.risk_percent))
+                      ? isPrice(price)
+                        ? t.noRate
+                        : t.needPrice
+                      : t.fromAmount(formatMoney(settings.calculator_capital, settings.currency))
                   : position && t.held(formatNumber(position.quantity, 8))
               }
             />
           </CopyField>
           {isBuy
             ? isTyped &&
-              allowed !== null && (
+              suggested !== null && (
                 <Button
                   type="button"
                   variant="link"

@@ -7,6 +7,7 @@ import {
   orderQuantity,
   orderWarnings,
   ordersOf,
+  quantityForAmount,
   quantityProblem,
   revolutTickers,
   saleQuantity,
@@ -20,6 +21,20 @@ describe("quantité d'un ordre", () => {
     expect(orderQuantity(12.99, "limite")).toBe(12);
     expect(orderQuantity(0.8, "limite")).toBe(0);
     expect(orderQuantity(0.1 * 3 * 10, "limite")).toBe(3);
+  });
+
+  it("préremplit un achat au nombre entier le plus proche du montant investi visé", () => {
+    expect(quantityForAmount(2000, 100)).toBe(20);
+    expect(quantityForAmount(2000, 110)).toBe(18);
+    expect(quantityForAmount(2000, 65)).toBe(31);
+    expect(quantityForAmount(2050, 100)).toBe(21);
+  });
+
+  it("vise le montant dans la devise de l'ordre et garde au moins une action", () => {
+    // 2 000 € à 1,2 $ pour 1 € : 2 400 $ investis, soit 24 actions à 100 $.
+    expect(quantityForAmount(2000 * 1.2, 100)).toBe(24);
+    expect(quantityForAmount(2000, 5000)).toBe(1);
+    expect(quantityForAmount(2000, 0)).toBeNull();
   });
 
   it("garde la fraction d'un ordre au marché", () => {

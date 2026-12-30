@@ -20,6 +20,16 @@ export function orderQuantity(quantity: number, type: OrderType): number {
   return Math.floor(quantity * 1e8 * (1 + 1e-15) + 1e-3) / 1e8;
 }
 
+/**
+ * Whole shares bringing the invested amount closest to the target. Zero is not an order, so an
+ * expensive share still gives one; the amount warning then tells the owner it costs more.
+ */
+export function quantityForAmount(amount: number, price: number): number | null {
+  if (!Number.isFinite(amount) || !Number.isFinite(price) || amount <= 0 || price <= 0) return null;
+  const raw = amount / price;
+  return Math.max(1, Math.floor(raw + 0.5 + Number.EPSILON * Math.max(1, raw) * 4));
+}
+
 /** Part of a held quantity, as the order type allows it. */
 export const saleQuantity = (held: number, percent: number, type: OrderType) =>
   orderQuantity((held * percent) / 100, type);
