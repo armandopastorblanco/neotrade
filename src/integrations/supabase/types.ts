@@ -818,6 +818,8 @@ export type Database = {
       }
       settings: {
         Row: {
+          analysis_extension_percent: number
+          analysis_rsi_threshold: number
           atr_days: number
           atr_multiple: number
           breakout_days: number
@@ -868,6 +870,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          analysis_extension_percent?: number
+          analysis_rsi_threshold?: number
           atr_days?: number
           atr_multiple?: number
           breakout_days?: number
@@ -917,6 +921,8 @@ export type Database = {
           volume_threshold?: number
         }
         Update: {
+          analysis_extension_percent?: number
+          analysis_rsi_threshold?: number
           atr_days?: number
           atr_multiple?: number
           breakout_days?: number
@@ -1025,6 +1031,69 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      technical_analyses: {
+        Row: {
+          analyzed_on: string
+          comment: string | null
+          created_at: string
+          currency: string
+          figures: NonNullable<Json>
+          id: string
+          language: string
+          name: string
+          opened_on: string
+          rule: string
+          settings_version: number
+          symbol: string
+          ticker: string
+          user_id: string
+          verdict: string
+        }
+        ComputedFields: never
+        Insert: {
+          analyzed_on: string
+          comment?: string | null
+          created_at?: string
+          currency: string
+          figures: NonNullable<Json>
+          id?: string
+          language: string
+          name: string
+          opened_on: string
+          rule: string
+          settings_version: number
+          symbol: string
+          ticker: string
+          user_id?: string
+          verdict: string
+        }
+        Update: {
+          analyzed_on?: string
+          comment?: string | null
+          created_at?: string
+          currency?: string
+          figures?: NonNullable<Json>
+          id?: string
+          language?: string
+          name?: string
+          opened_on?: string
+          rule?: string
+          settings_version?: number
+          symbol?: string
+          ticker?: string
+          user_id?: string
+          verdict?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "technical_analyses_user_id_ticker_currency_fkey"
+            columns: ["user_id", "ticker", "currency"]
+            isOneToOne: false
+            referencedRelation: "portfolio_positions"
+            referencedColumns: ["user_id", "ticker", "currency"]
+          },
+        ]
       }
       ticker_mapping: {
         Row: {

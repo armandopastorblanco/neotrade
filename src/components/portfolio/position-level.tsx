@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ShieldCheck, ShieldPlus, Target } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactElement } from "react";
 import { toast } from "sonner";
 
 import { NumberSetting } from "@/components/number-setting";
@@ -25,6 +25,8 @@ export function PositionLevel({
   name,
   value,
   fromOpportunity = false,
+  suggested = null,
+  trigger,
 }: {
   kind: "stop" | "target";
   position: ValuedPosition;
@@ -32,6 +34,9 @@ export function PositionLevel({
   value: number | null;
   /** Taken from the followed opportunity until the owner types another one. */
   fromOpportunity?: boolean;
+  /** A computed value offered by the technical analysis, never saved automatically. */
+  suggested?: number | null;
+  trigger?: ReactElement;
 }) {
   const { m } = useI18n();
   const t = m.portfolio.levels[kind];
@@ -71,16 +76,18 @@ export function PositionLevel({
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        setPrice(value ?? Number.NaN);
+        setPrice(suggested ?? value ?? Number.NaN);
         setError(undefined);
       }}
     >
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" size="sm">
-          <Icon />
-          {value === null ? t.add : t.current(formatPrice(value, p.currency))}
-          <span className="sr-only">, {name}</span>
-        </Button>
+        {trigger ?? (
+          <Button type="button" variant="outline" size="sm">
+            <Icon />
+            {value === null ? t.add : t.current(formatPrice(value, p.currency))}
+            <span className="sr-only">, {name}</span>
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
@@ -93,7 +100,7 @@ export function PositionLevel({
           <NumberSetting
             label={t.price}
             suffix={p.currency}
-            initial={value}
+            initial={suggested ?? value}
             onValue={setPrice}
             error={error}
           />

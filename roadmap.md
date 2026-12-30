@@ -110,3 +110,12 @@
 - [x] « Préparer l'ordre » sur la carte, fermée quand la vente est confirmée
 - [ ] Publier : la vérification du matin, les alertes de vente et la confirmation du lundi démarrent après publication
 - [ ] Notes manquantes : 13 des 16 positions n'ont pas d'analyse fondamentale, donc pas de signal « valorisation » ni « fondamentaux » ; attend que le propriétaire les analyse
+
+## Analyse technique IA du Portefeuille
+
+- [x] Bouton par position et panneau Synthèse / Indicateurs / Historique
+- [x] Calculs purs : RSI 14, moyennes, performances, niveaux, volatilité, volume et verdict
+- [x] Lecture des mêmes cours que le scan, sans écrire de nouveaux cours
+- [x] Rédaction IA en français, anglais ou espagnol, sans modifier les chiffres
+- [x] Seuils RSI et extension dans Réglages → Ventes, historique privé et relance
+- [x] Actions vers les ordres et préremplissage du stop conseillé

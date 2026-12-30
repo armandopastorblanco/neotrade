@@ -51,3 +51,4 @@ use the editor.
 - Charts only read: `src/lib/scan/chart.server.ts` never saves prices or signals, because looking must not change a signal. Levels are pure in `src/lib/scan/chart.ts`.
 - Orders are never sent to a broker: `src/lib/orders.ts` and `order-match.ts` hold the pure rules, and only `orders.server.ts`, run by the sync, links a movement to a ticket, because a wrong link would falsify a position.
 - Sell rules are pure in `src/lib/sales.ts`; `sales.server.ts` alone writes `sell_cards`, one row per position, and `portfolio_positions.trailing_stop`, because the scan, the sync and the button must agree.
+- Technical analyses keep their figures and verdict in pure `src/lib/technical-analysis.ts`; `technical-analysis.server.ts` reads prices without saving them and `technical-analysis-ai.server.ts` only words the saved figures, because the AI must never decide a level or a verdict.

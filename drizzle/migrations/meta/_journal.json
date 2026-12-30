@@ -134,6 +134,13 @@
       "when": 1798652542374,
       "tag": "0018_add_position_trailing_stop",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798655162232,
+      "tag": "0019_create_technical_analyses",
+      "breakpoints": true
     }
   ]
 }

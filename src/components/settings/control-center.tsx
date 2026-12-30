@@ -93,6 +93,8 @@ const FIELDS: Record<string, (keyof Preferences)[]> = {
     "sell_weight_percent",
     "sell_star_drop",
     "sell_min_stars",
+    "analysis_rsi_threshold",
+    "analysis_extension_percent",
   ],
   fundamental: ["min_stars", "fundamental_grid"],
   notifications: ["max_daily_alerts"],
@@ -529,6 +531,10 @@ export function ControlCenter() {
                 </div>
               );
             })}
+          </div>
+          <div className="mt-4 grid items-end gap-4 border-t pt-4 sm:grid-cols-2">
+            {number("analysis_rsi_threshold")}
+            {number("analysis_extension_percent", { suffix: "%" })}
           </div>
         </Section>
 

@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ChartButton } from "@/components/chart-button";
 import { OrderButton } from "@/components/orders/order-button";
 import { PositionLevel } from "@/components/portfolio/position-level";
+import { TechnicalAnalysisButton } from "@/components/portfolio/technical-analysis";
 import { nameOf, TitleName, tone, type MappingsByKey } from "@/components/portfolio/shared";
 import { Stars } from "@/components/stars";
 import type { Opportunity, PositionLevels } from "@/lib/data";
@@ -124,6 +125,7 @@ export function PositionList({
             direction: null,
           }}
         />
+        <TechnicalAnalysisButton position={p} name={nameOf(byKey, p)} stop={stop} />
         <PositionLevel kind="stop" position={p} name={nameOf(byKey, p)} value={stop} />
         <PositionLevel
           kind="target"

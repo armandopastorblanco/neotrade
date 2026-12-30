@@ -135,6 +135,18 @@ async function findSource(
   };
 }
 
+/** Same source selection as the chart, for a read-only technical analysis. */
+export async function readStockSource(
+  db: Db,
+  stock: ChartStock,
+  userId: string,
+  days: number,
+): Promise<Source> {
+  return findSource(db, stock, userId, days);
+}
+
+export type StockSource = Source;
+
 /** Levels of the signals still active for this person. */
 async function signalLines(db: Db, source: Source, userId: string): Promise<ChartLine[]> {
   if (!source.listing) return [];
