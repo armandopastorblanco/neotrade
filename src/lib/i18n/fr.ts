@@ -195,9 +195,9 @@ export const fr = {
     latentTotal: "Gain latent",
     latentNote: "Positions du portefeuille aux derniers cours disponibles.",
     latentMissing: "Indisponible : un cours de position ouverte manque.",
-    profitFactor: "Ratio gain moyen / perte moyenne",
+    profitFactor: "Ratio gains / pertes réalisés",
     profitFactorNote:
-      "Gain moyen des ventes gagnantes ÷ perte moyenne des ventes perdantes en valeur absolue.",
+      "Total des gains réalisés ÷ total des pertes réalisées en valeur absolue.",
     noRealizedLoss: "Aucune vente perdante : ratio infini.",
     sheetHelp:
       "Vos ventes et positions ouvertes du Google Sheet apparaissent ici en lecture seule. Les résultats des ventes utilisent le prix de revient moyen pondéré, frais inclus. Les statistiques sont en EUR ; les ventes en USD sont converties au taux de leur date.",
