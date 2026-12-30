@@ -81,6 +81,7 @@ export function CalculateButton({
   opportunity: o,
 }: {
   opportunity: {
+    id: string;
     symbol: string;
     asset_type: AssetType;
     entry_price: number;
@@ -95,6 +96,7 @@ export function CalculateButton({
         to="/calculateur"
         search={{
           actif: o.symbol,
+          opportunite: o.id,
           type: o.asset_type,
           entree: o.entry_price,
           stop: o.stop_price,

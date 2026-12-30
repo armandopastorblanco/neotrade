@@ -33,6 +33,7 @@ import { computeBook, titleKey, valueBook } from "@/lib/portfolio/compute";
 import { isHeld } from "@/lib/portfolio/held";
 import { positionTarget } from "@/lib/portfolio/targets";
 import type { Direction } from "@/lib/trading";
+import type { OrderType } from "@/lib/orders";
 
 /** What the page that opens a ticket knows of the order. */
 export interface OrderDraft {
@@ -48,7 +49,10 @@ export interface OrderDraft {
   sellCardId?: string;
   /** Price shown by the card, when it is newer than the portfolio's. */
   price?: number;
-  levels?: { price: number; stop: number; target: number };
+  /** Quantity and type calculated elsewhere, such as the risk calculator. */
+  quantity?: number;
+  orderType?: OrderType;
+  levels?: { price: number; stop: number; target: number | null };
   /** Day of close results, null when they are not close. Left out when the card does not know. */
   earningsOn?: string | null;
   /** A saved ticket to change. */

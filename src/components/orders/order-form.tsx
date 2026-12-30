@@ -98,10 +98,10 @@ export function OrderForm({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
-  const [type, setType] = useState<OrderType>(ticket?.order_type ?? "limite");
-  /** Until the owner types a quantity, it follows the settings, or the share of the position. */
-  const [isTyped, setIsTyped] = useState(ticket !== undefined);
-  const [typed, setTyped] = useNumberText(ticket?.quantity ?? null);
+  const [type, setType] = useState<OrderType>(ticket?.order_type ?? draft.orderType ?? "limite");
+  /** A calculated quantity is already typed; otherwise it follows the settings or the position. */
+  const [isTyped, setIsTyped] = useState(ticket !== undefined || draft.quantity !== undefined);
+  const [typed, setTyped] = useNumberText(ticket?.quantity ?? draft.quantity ?? null);
   const [share, setShare] = useState<number>(100);
   const [priceText, setPrice] = useNumberText(shownPrice(initial.price));
   const [stopText, setStop] = useNumberText(shownPrice(initial.stop));

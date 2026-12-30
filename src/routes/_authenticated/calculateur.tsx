@@ -4,17 +4,29 @@ import { useState } from "react";
 import { z } from "zod";
 
 import { Choice, NumberField } from "@/components/fields";
+import { OrderButton } from "@/components/orders/order-button";
 import { PageHeader } from "@/components/page-header";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/route-states";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   exchangeRateQuery,
   holdingsQuery,
   limitHoldings,
+  opportunitiesQuery,
   sectorsQuery,
   settingsQuery,
   tradesQuery,
+  universeQuery,
 } from "@/lib/data";
 import { useNumberText } from "@/hooks/use-number-text";
+import { finnhubSymbol } from "@/lib/finnhub-symbol";
 import { formatMoney, formatNumber, formatPercent } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { pageMeta } from "@/lib/page-meta";
@@ -23,6 +35,7 @@ import { capitalOf, CURRENCIES, parseDecimal, positionSize, sectorShares } from 
 export const Route = createFileRoute("/_authenticated/calculateur")({
   validateSearch: z.object({
     actif: z.string().catch("").optional(),
+    opportunite: z.string().catch("").optional(),
     type: z.string().catch("").optional(),
     entree: z.number().catch(0).optional(),
     stop: z.number().catch(0).optional(),
@@ -36,6 +49,8 @@ export const Route = createFileRoute("/_authenticated/calculateur")({
       queryClient.ensureQueryData(tradesQuery),
       queryClient.ensureQueryData(sectorsQuery),
       queryClient.ensureQueryData(holdingsQuery),
+      queryClient.ensureQueryData(opportunitiesQuery),
+      queryClient.ensureQueryData(universeQuery),
     ]);
     const prices = priceCurrency(devise, settings.currency);
     await queryClient.ensureQueryData(exchangeRateQuery(settings.currency, prices));
@@ -54,9 +69,18 @@ const UNITS = ["whole", "fractional"] as const;
 
 function CalculatorPage() {
   const { m, lang } = useI18n();
-  const [{ data: settings }, { data: trades }, { data: sectors }, { data: held }] =
-    useSuspenseQueries({ queries: [settingsQuery, tradesQuery, sectorsQuery, holdingsQuery] });
+  const [
+    { data: settings },
+    { data: trades },
+    { data: sectors },
+    { data: held },
+    { data: opportunities },
+    { data: universe },
+  ] = useSuspenseQueries({
+    queries: [settingsQuery, tradesQuery, sectorsQuery, holdingsQuery, opportunitiesQuery, universeQuery],
+  });
   const search = Route.useSearch();
+  const navigate = Route.useNavigate();
   const prices = priceCurrency(search.devise, settings.currency);
   const foreign = prices !== settings.currency;
   const { data: dailyRate } = useSuspenseQuery(exchangeRateQuery(settings.currency, prices));
@@ -107,6 +131,42 @@ function CalculatorPage() {
     sector && result && values.capital
       ? (result.value / values.capital) * 100 + (sectorShares(holdings).get(sector) ?? 0)
       : 0;
+  const opportunity = opportunities.find(
+    (o) => o.id === search.opportunite && o.signal_type && !o.closed_on,
+  );
+  const listed = universe.find(
+    (stock) => stock.symbol === search.actif && stock.currency === prices,
+  );
+  const orderStock = opportunity
+    ? {
+        symbol: finnhubSymbol(opportunity.symbol, opportunity.exchange),
+        name: opportunity.name,
+        currency: opportunity.currency,
+      }
+    : !search.opportunite && listed
+      ? {
+          symbol: finnhubSymbol(listed.symbol, listed.exchange),
+          name: listed.name,
+          currency: listed.currency,
+        }
+      : null;
+  const stocks = universe.filter((stock) => stock.asset_type !== "crypto");
+
+  function chooseStock(symbol: string) {
+    const stock = stocks.find((row) => row.symbol === symbol);
+    if (!stock) return;
+    setUnits(stock.asset_type === "crypto" ? "fractional" : "whole");
+    void navigate({
+      to: ".",
+      search: (prev) => ({
+        ...prev,
+        actif: stock.symbol,
+        opportunite: undefined,
+        type: stock.asset_type,
+        devise: stock.currency,
+      }),
+    });
+  }
 
   return (
     <>
@@ -118,6 +178,21 @@ function CalculatorPage() {
       />
       <div className="grid gap-6 lg:grid-cols-2 lg:gap-10">
         <form className="space-y-5" onSubmit={(e) => e.preventDefault()} noValidate>
+          <div className="space-y-2">
+            <Label htmlFor="calculator-asset">{m.calculator.orderAsset}</Label>
+            <Select value={search.actif || undefined} onValueChange={chooseStock}>
+              <SelectTrigger id="calculator-asset">
+                <SelectValue placeholder={m.calculator.chooseAsset} />
+              </SelectTrigger>
+              <SelectContent>
+                {stocks.map((stock) => (
+                  <SelectItem key={stock.id} value={stock.symbol}>
+                    {stock.name} ({stock.symbol})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <div className="grid grid-cols-2 gap-4">
             <NumberField
               label={m.calculator.capital}
@@ -218,6 +293,29 @@ function CalculatorPage() {
                   {formatPercent((result.value / (values.capital ?? 1)) * 100)}
                 </Row>
               </dl>
+              {result.size > 0 && orderStock && (
+                <div className="mt-5">
+                  <OrderButton
+                    primary
+                    draft={{
+                      ...orderStock,
+                      direction: result.direction,
+                      quantity: result.size,
+                      orderType: units === "whole" ? "limite" : "marche",
+                      levels: {
+                        price: values.entry ?? 0,
+                        stop: values.stop ?? 0,
+                        target: opportunity?.target_price ?? null,
+                      },
+                      ...(opportunity && {
+                        opportunityId: opportunity.id,
+                        earningsOn: opportunity.earnings_soon ? opportunity.next_earnings_on : null,
+                      }),
+                    }}
+                  />
+                  <p className="mt-2 text-sm text-muted-foreground">{m.calculator.orderHint}</p>
+                </div>
+              )}
             </>
           ) : (
             <p className="mt-2">{m.calculator.empty}</p>
