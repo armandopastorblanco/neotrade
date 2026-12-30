@@ -114,6 +114,12 @@ describe("profils", () => {
       expect(next.min_reward_risk).toBeLessThanOrEqual(next.reward_multiple);
     }
   });
+  it("le capital du calculateur vaut 2 000 par défaut et survit à un profil", () => {
+    expect(DEFAULT_PREFERENCES.calculator_capital).toBe(2000);
+    const own = prefs({ capital: 47_000, calculator_capital: 3500 });
+    for (const name of PROFILES) expect(applyProfile(own, name).calculator_capital).toBe(3500);
+    expect(preferencesSchema.safeParse(prefs({ calculator_capital: 0 })).success).toBe(false);
+  });
   it("réinitialiser revient aux règles d'origine sans toucher au capital", () => {
     const reset = resetPreferences(applyProfile(mine, "dynamique"));
     expect(changedFields(prefs({ capital: 5000, currency: "USD" }), reset)).toEqual([]);

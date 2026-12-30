@@ -819,6 +819,7 @@ export type Database = {
           atr_multiple: number
           breakout_days: number
           breakout_enabled: boolean
+          calculator_capital: number
           capital: number
           created_at: string
           currency: string
@@ -868,6 +869,7 @@ export type Database = {
           atr_multiple?: number
           breakout_days?: number
           breakout_enabled?: boolean
+          calculator_capital?: number
           capital?: number
           created_at?: string
           currency?: string
@@ -916,6 +918,7 @@ export type Database = {
           atr_multiple?: number
           breakout_days?: number
           breakout_enabled?: boolean
+          calculator_capital?: number
           capital?: number
           created_at?: string
           currency?: string

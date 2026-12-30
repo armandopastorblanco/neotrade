@@ -76,7 +76,13 @@ const ADVANCED: NumberKey[] = [
   "atr_days",
 ];
 const FIELDS: Record<string, (keyof Preferences)[]> = {
-  risk: ["capital", "risk_percent", "max_open_positions", "max_sector_percent"],
+  risk: [
+    "capital",
+    "calculator_capital",
+    "risk_percent",
+    "max_open_positions",
+    "max_sector_percent",
+  ],
   reward: ["min_reward_risk", "reward_multiple", "atr_multiple"],
   markets: ["scan_exchanges"],
   signals: ["volume_threshold", "min_market_cap", ...ADVANCED],
@@ -304,6 +310,10 @@ export function ControlCenter() {
                 </SelectContent>
               </Select>
             </div>
+            {number("calculator_capital", {
+              suffix: draft.currency,
+              hint: m.settings.calculatorCapitalHint,
+            })}
           </div>
           <SliderField
             label={m.settings.risk}

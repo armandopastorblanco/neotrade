@@ -328,7 +328,7 @@ export const fr = {
     sameLevel: "Le stop doit différer de l'entrée.",
     tooSmall:
       "Le risque autorisé ne couvre pas une seule unité. Rapprochez le stop ou renoncez à ce trade.",
-    leverage: "Cette position dépasse votre capital : elle demande un effet de levier.",
+    leverage: "Cette position coûte plus que le capital indiqué.",
     direction: "Sens",
     maxRisk: "Risque maximal autorisé",
     loss: "Perte si le stop est touché",
@@ -337,7 +337,7 @@ export const fr = {
     positionsReached: (open: number, limit: number) =>
       `Vous avez ${open} positions ouvertes, pour une limite de ${limit}.`,
     sectorReached: (sector: string, share: string, limit: string) =>
-      `Avec ce trade, ${sector} pèserait ${share} du capital, au-dessus de votre limite de ${limit}.`,
+      `Avec ce trade, ${sector} pèserait ${share} de votre capital total, au-dessus de votre limite de ${limit}.`,
     empty: "Remplissez le capital, le risque, l'entrée et le stop pour obtenir la taille.",
   },
   settings: {
@@ -345,6 +345,8 @@ export const fr = {
     capitalFromPortfolio: "La valeur de votre portefeuille, mise à jour à chaque synchronisation.",
     capital: "Capital de départ",
     capitalHint: "Le montant avant votre premier trade noté dans le journal.",
+    calculatorCapitalHint:
+      "Le montant prérempli dans le calculateur de risque, modifiable à chaque calcul.",
     capitalError: "Indiquez un montant valide, ou laissez vide.",
     currency: "Devise",
     currencies: {
@@ -407,6 +409,7 @@ export const fr = {
     } as Record<string, string>,
   },
   rules: {
+    calculator_capital: "Capital du calculateur",
     sell_valuation_stars: "Valorisation : étoiles au maximum",
     sell_gain_percent: "Valorisation : plus-value latente supérieure à",
     sell_weight_percent: "Poids maximal d'une ligne",

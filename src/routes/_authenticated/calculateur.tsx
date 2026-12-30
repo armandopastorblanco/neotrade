@@ -77,20 +77,21 @@ function CalculatorPage() {
     { data: opportunities },
     { data: universe },
   ] = useSuspenseQueries({
-    queries: [settingsQuery, tradesQuery, sectorsQuery, holdingsQuery, opportunitiesQuery, universeQuery],
+    queries: [
+      settingsQuery,
+      tradesQuery,
+      sectorsQuery,
+      holdingsQuery,
+      opportunitiesQuery,
+      universeQuery,
+    ],
   });
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const prices = priceCurrency(search.devise, settings.currency);
   const foreign = prices !== settings.currency;
   const { data: dailyRate } = useSuspenseQuery(exchangeRateQuery(settings.currency, prices));
-  const currentCapital = Math.max(
-    0,
-    capitalOf(trades, settings.capital, held.totalEur !== null).now,
-  );
-  const [capital, setCapital] = useNumberText(
-    settings.capital > 0 ? Math.round(currentCapital * 100) / 100 : null,
-  );
+  const [capital, setCapital] = useNumberText(settings.calculator_capital);
   const [risk, setRisk] = useNumberText(settings.risk_percent);
   const [entry, setEntry] = useNumberText(search.entree || null);
   const [stop, setStop] = useNumberText(search.stop || null);
@@ -124,12 +125,15 @@ function CalculatorPage() {
       });
   const money = (value: number) => formatMoney(value, settings.currency);
 
-  const holdings = limitHoldings(held, trades, sectors, values.capital ?? 0);
+  // The amount typed here sizes one trade; the sector limit is about everything the person owns.
+  const owned = capitalOf(trades, settings.capital, held.totalEur !== null).now;
+  const totalCapital = settings.capital > 0 && owned > 0 ? owned : (values.capital ?? 0);
+  const holdings = limitHoldings(held, trades, sectors, totalCapital);
   const openCount = holdings.length;
   const sector = search.actif ? sectors[search.actif] : undefined;
   const sectorShare =
-    sector && result && values.capital
-      ? (result.value / values.capital) * 100 + (sectorShares(holdings).get(sector) ?? 0)
+    sector && result && totalCapital > 0
+      ? (result.value / totalCapital) * 100 + (sectorShares(holdings).get(sector) ?? 0)
       : 0;
   const opportunity = opportunities.find(
     (o) => o.id === search.opportunite && o.signal_type && !o.closed_on,
@@ -173,7 +177,9 @@ function CalculatorPage() {
       <PageHeader
         title={m.meta.calculator.title}
         description={
-          search.opportunite ? m.calculator.fromOpportunity(search.actif ?? "") : m.calculator.description
+          search.opportunite
+            ? m.calculator.fromOpportunity(search.actif ?? "")
+            : m.calculator.description
         }
       />
       <div className="grid gap-6 lg:grid-cols-2 lg:gap-10">

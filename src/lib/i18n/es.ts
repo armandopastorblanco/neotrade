@@ -308,7 +308,7 @@ export const es: Messages = {
     sameLevel: "El stop debe ser distinto de la entrada.",
     tooSmall:
       "El riesgo permitido no cubre ni una unidad. Acerca el stop o renuncia a esta operación.",
-    leverage: "Esta posición supera tu capital: requiere apalancamiento.",
+    leverage: "Esta posición cuesta más que el capital indicado.",
     direction: "Sentido",
     maxRisk: "Riesgo máximo permitido",
     loss: "Pérdida si salta el stop",
@@ -317,7 +317,7 @@ export const es: Messages = {
     positionsReached: (open, limit) =>
       `Tienes ${open} posiciones abiertas, para un límite de ${limit}.`,
     sectorReached: (sector, share, limit) =>
-      `Con esta operación, ${sector} pesaría el ${share} del capital, por encima de tu límite del ${limit}.`,
+      `Con esta operación, ${sector} pesaría el ${share} de tu capital total, por encima de tu límite del ${limit}.`,
     empty: "Rellena el capital, el riesgo, la entrada y el stop para obtener el tamaño.",
   },
   settings: {
@@ -325,6 +325,8 @@ export const es: Messages = {
     capitalFromPortfolio: "El valor de su cartera, actualizado en cada sincronización.",
     capital: "Capital inicial",
     capitalHint: "El importe antes de la primera operación de tu diario.",
+    calculatorCapitalHint:
+      "El importe inicial de la calculadora de riesgo, modificable en cada cálculo.",
     capitalError: "Indica un importe válido o déjalo vacío.",
     currency: "Divisa",
     currencies: {
@@ -387,6 +389,7 @@ export const es: Messages = {
     },
   },
   rules: {
+    calculator_capital: "Capital de la calculadora",
     sell_valuation_stars: "Valoración: estrellas como máximo",
     sell_gain_percent: "Valoración: plusvalía latente superior a",
     sell_weight_percent: "Peso máximo de una línea",

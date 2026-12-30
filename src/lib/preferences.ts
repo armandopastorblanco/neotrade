@@ -22,6 +22,7 @@ export const HOURS = Array.from({ length: 15 }, (_, i) => i + 8);
 
 /** Same limits as the database, and the owner's range for the risk. */
 export const LIMITS = {
+  calculator_capital: [1, 100_000_000],
   risk_percent: [0.25, 2],
   max_open_positions: [1, 100],
   max_sector_percent: [1, 100],
@@ -65,6 +66,7 @@ const number = (key: NumberKey) => {
 export const preferencesSchema = z.object({
   capital: z.number().min(0),
   currency: z.enum(CURRENCIES),
+  calculator_capital: number("calculator_capital"),
   risk_percent: number("risk_percent"),
   max_open_positions: number("max_open_positions"),
   max_sector_percent: number("max_sector_percent"),
@@ -112,6 +114,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   ...DEFAULT_RULES,
   capital: 0,
   currency: "EUR",
+  calculator_capital: 2000,
   risk_percent: 1,
   max_open_positions: 10,
   max_sector_percent: 30,
@@ -190,7 +193,7 @@ const PROFILE_WEIGHTS: Record<Profile, number[]> = {
   dynamique: [0.5, 2, 1.5, 1, 0.5],
 };
 
-/** Fills every field except the capital, its currency, the channels and the star limits. */
+/** Fills every field except both capitals, their currency, the channels and the star limits. */
 export function applyProfile(current: Preferences, profile: Profile): Preferences {
   const grid = Object.fromEntries(
     CRITERIA.map((c, i) => [
@@ -203,6 +206,7 @@ export function applyProfile(current: Preferences, profile: Profile): Preference
     ...PROFILE_VALUES[profile],
     capital: current.capital,
     currency: current.currency,
+    calculator_capital: current.calculator_capital,
     notification_channels: current.notification_channels,
     fundamental_grid: grid,
   };

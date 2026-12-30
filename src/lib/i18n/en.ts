@@ -289,7 +289,7 @@ export const en: Messages = {
     sameLevel: "The stop must differ from the entry.",
     tooSmall:
       "The allowed risk does not cover a single unit. Move the stop closer or skip this trade.",
-    leverage: "This position exceeds your capital: it needs leverage.",
+    leverage: "This position costs more than the capital entered.",
     direction: "Direction",
     maxRisk: "Maximum allowed risk",
     loss: "Loss if the stop is hit",
@@ -297,7 +297,7 @@ export const en: Messages = {
     share: "Share of capital",
     positionsReached: (open, limit) => `You have ${open} open positions, for a limit of ${limit}.`,
     sectorReached: (sector, share, limit) =>
-      `With this trade, ${sector} would weigh ${share} of your capital, above your limit of ${limit}.`,
+      `With this trade, ${sector} would weigh ${share} of your total capital, above your limit of ${limit}.`,
     empty: "Fill in capital, risk, entry and stop to get the size.",
   },
   settings: {
@@ -305,6 +305,8 @@ export const en: Messages = {
     capitalFromPortfolio: "The value of your portfolio, updated at every sync.",
     capital: "Starting capital",
     capitalHint: "The amount before the first trade in your journal.",
+    calculatorCapitalHint:
+      "The amount the risk calculator starts with. You can change it for each calculation.",
     capitalError: "Enter a valid amount, or leave it empty.",
     currency: "Currency",
     currencies: {
@@ -366,6 +368,7 @@ export const en: Messages = {
     },
   },
   rules: {
+    calculator_capital: "Calculator capital",
     sell_valuation_stars: "Valuation: stars at most",
     sell_gain_percent: "Valuation: unrealised gain above",
     sell_weight_percent: "Largest weight of a holding",

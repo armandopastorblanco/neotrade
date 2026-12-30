@@ -120,6 +120,13 @@
       "when": 1798648615307,
       "tag": "0016_tighten_order_and_sale_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798652071461,
+      "tag": "0017_add_calculator_capital",
+      "breakpoints": true
     }
   ]
 }
