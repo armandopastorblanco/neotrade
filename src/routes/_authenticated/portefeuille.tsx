@@ -24,11 +24,15 @@ import { formatDateTime } from "@/lib/format";
 import { getMessages, useI18n } from "@/lib/i18n";
 import { pageMeta } from "@/lib/page-meta";
 import { syncNow } from "@/lib/portfolio.functions";
+import { isChartRange } from "@/lib/portfolio/chart-range";
 import { computeBook, titleKey, valueBook } from "@/lib/portfolio/compute";
 import type { SheetFailure } from "@/lib/portfolio/report";
 
 export const Route = createFileRoute("/_authenticated/portefeuille")({
-  validateSearch: z.object({ onglet: z.string().default("positions").catch("positions") }),
+  validateSearch: z.object({
+    onglet: z.string().default("positions").catch("positions"),
+    periode: z.string().default("annees").catch("annees"),
+  }),
   head: () => pageMeta("portfolio"),
   loader: ({ context: { queryClient } }) =>
     Promise.all([
@@ -46,7 +50,7 @@ const TABS = ["positions", "historique", "dividendes", "import"] as const;
 
 function PortfolioPage() {
   const { m } = useI18n();
-  const { onglet } = Route.useSearch();
+  const { onglet, periode } = Route.useSearch();
   const navigate = Route.useNavigate();
   const [{ data: portfolio }, { data: ratings }, { data: isOwner }] = useSuspenseQueries({
     queries: [portfolioQuery, holdingRatingsQuery, isAdminQuery],
@@ -73,6 +77,7 @@ function PortfolioPage() {
   const failure = sync?.error as SheetFailure | null | undefined;
   const syncedAt = sync?.synced_at;
   const tab = TABS.find((t) => t === onglet) ?? "positions";
+  const range = isChartRange(periode) ? periode : "annees";
   const missing = valuation.missing.length;
 
   return (
@@ -117,7 +122,7 @@ function PortfolioPage() {
             <Notice>
               <p>{m.portfolio.associateNotice(missing)}</p>
               <Button asChild className="mt-3">
-                <Link to="." search={{ onglet: "import" }}>
+                <Link to="." search={(prev) => ({ ...prev, onglet: "import" })}>
                   {m.portfolio.associateNow}
                 </Link>
               </Button>
@@ -125,13 +130,27 @@ function PortfolioPage() {
           )}
           <div className="grid gap-4 lg:grid-cols-2">
             <Summary book={book} valuation={valuation} />
-            <ValueChart snapshots={snapshots} />
+            <ValueChart
+              snapshots={snapshots}
+              range={range}
+              onRangeChange={(value) =>
+                void navigate({
+                  to: ".",
+                  search: (prev) => ({ ...prev, periode: value }),
+                  resetScroll: false,
+                })
+              }
+            />
           </div>
 
           <Tabs
             value={tab}
             onValueChange={(value) =>
-              void navigate({ to: ".", search: { onglet: value }, resetScroll: false })
+              void navigate({
+                to: ".",
+                search: (prev) => ({ ...prev, onglet: value }),
+                resetScroll: false,
+              })
             }
             className="mt-8"
           >

@@ -598,6 +598,13 @@ export const fr = {
       label: "Évolution de la valeur du portefeuille et des dépôts nets",
       value: "Valeur",
       deposits: "Dépôts nets",
+      rangeLabel: "Période affichée",
+      ranges: { annees: "Années", mois: "Mois", jours: "Jours" },
+      rangeDetails: {
+        annees: "Tout l’historique",
+        mois: "24 derniers mois",
+        jours: "90 derniers jours",
+      },
       rebuilt:
         "Un point par semaine. Les semaines antérieures à la première synchronisation sont calculées avec les cours de clôture de l'époque.",
       gaps: (n: number) =>

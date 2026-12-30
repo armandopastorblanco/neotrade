@@ -564,6 +564,13 @@ export const en: Messages = {
       label: "Portfolio value and net deposits over time",
       value: "Value",
       deposits: "Net deposits",
+      rangeLabel: "Chart period",
+      ranges: { annees: "Years", mois: "Months", jours: "Days" },
+      rangeDetails: {
+        annees: "Full history",
+        mois: "Last 24 months",
+        jours: "Last 90 days",
+      },
       rebuilt:
         "One point a week. Weeks before the first sync are worked out with the closing prices of the time.",
       gaps: (n) =>

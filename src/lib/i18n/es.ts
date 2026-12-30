@@ -587,6 +587,13 @@ export const es: Messages = {
       label: "Evolución del valor de la cartera y de los depósitos netos",
       value: "Valor",
       deposits: "Depósitos netos",
+      rangeLabel: "Periodo del gráfico",
+      ranges: { annees: "Años", mois: "Meses", jours: "Días" },
+      rangeDetails: {
+        annees: "Todo el historial",
+        mois: "Últimos 24 meses",
+        jours: "Últimos 90 días",
+      },
       rebuilt:
         "Un punto por semana. Las semanas anteriores a la primera sincronización se calculan con los precios de cierre de entonces.",
       gaps: (n) =>

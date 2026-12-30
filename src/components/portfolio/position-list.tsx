@@ -33,7 +33,7 @@ export function PositionList({
       cost: formatPrice(p.averageCost, p.currency),
       price:
         p.price === null ? (
-          <Link to="." search={{ onglet: "import" }} className="text-primary underline">
+          <Link to="." search={(prev) => ({ ...prev, onglet: "import" })} className="text-primary underline">
             {t.noPrice}
           </Link>
         ) : (
