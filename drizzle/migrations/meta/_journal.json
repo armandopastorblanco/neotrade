@@ -190,6 +190,13 @@
       "when": 1798714294576,
       "tag": "0026_make_us_history_resume_idempotent",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798716319748,
+      "tag": "0027_restrict_reference_universe_reads",
+      "breakpoints": true
     }
   ]
 }
