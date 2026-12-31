@@ -25,22 +25,15 @@ export const synchroPortefeuille = createWorkflow({
     );
 
     for (const userId of owners) {
-      try {
-        await ctx.step(
-          `sync-portfolio-${userId}`,
-          async () => {
-            const { syncPortfolio } = await import("@/lib/portfolio/import.server");
-            const result = await syncPortfolio(userId);
-            // Google may answer a minute later. A sheet no longer shared will not.
-            if (result.error === "unavailable") throw new Error("The sheet did not answer.");
-            return result;
-          },
-          {
-            timeout: 300000,
-            retry: { maxAttempts: 3, backoff: "fixed", baseMs: 60000 },
-            meta: {
-              title: "Synchroniser le portefeuille",
-              description: `Lit le Google Sheet de la personne, sans jamais le modifier, et met son portefeuille à jour.
+      await ctx.step(
+        `sync-portfolio-${userId}`,
+        async () => (await import("@/lib/portfolio/import.server")).syncForWorkflow(userId),
+        {
+          timeout: 300000,
+          retry: { maxAttempts: 2, backoff: "fixed", baseMs: 60000 },
+          meta: {
+            title: "Synchroniser le portefeuille",
+            description: `Lit le Google Sheet de la personne, sans jamais le modifier, et met son portefeuille à jour.
 - Ajoute seulement les lignes nouvelles, et écarte les doublons.
 - Remplace un mouvement saisi à la main par la ligne importée qui lui correspond, en gardant sa note et son ordre. Entre plusieurs possibles, laisse la ligne en attente et pose la question sur la page Portefeuille.
 - Garde les dernières données quand le Sheet n'est plus lisible ou qu'une colonne manque, et le dit sur la page Portefeuille.
@@ -49,14 +42,49 @@ export const synchroPortefeuille = createWorkflow({
 - Cherche l'exécution des ordres notés comme passés chez Revolut : même ticker, même sens, date et quantité. Ne choisit jamais entre plusieurs mouvements possibles.
 - Reporte le stop et l'objectif d'un ordre exécuté sur la position, et suit son opportunité.
 - Vérifie ensuite les signaux de vente des titres détenus.
-- Enregistre le point de la semaine, et reprend la valeur comme capital des Réglages quand toutes les positions ont un cours.`,
-              group: { id: "portfolios", label: "Portefeuilles" },
+- Enregistre le point de la semaine, et reprend la valeur comme capital des Réglages quand toutes les positions ont un cours.
+- Quand Google ne répond pas, passe à la personne suivante et réessaie plus tard.`,
+            group: { id: "portfolios", label: "Portefeuilles" },
+          },
+        },
+      );
+    }
+
+    // Google may answer a few minutes later. A sheet no longer shared will not.
+    const late = await ctx.step(
+      "find-late-sheets",
+      async () => (await import("@/lib/portfolio/import.server")).unansweredSheets(),
+      {
+        retry: { maxAttempts: 3, backoff: "fixed", baseMs: 5000 },
+        meta: {
+          title: "Trouver les Sheets sans réponse",
+          description: "Cherche les personnes dont le Google Sheet n'a pas répondu à l'instant.",
+        },
+      },
+    );
+    if (late.length > 0) {
+      await ctx.sleep(300000, {
+        id: "wait-for-google",
+        meta: {
+          description: "Attend cinq minutes avant de relire les Google Sheets restés sans réponse.",
+          branches: [{ id: "late-sheets", description: "Des Google Sheets n'ont pas répondu" }],
+        },
+      });
+      for (const userId of late) {
+        await ctx.step(
+          `retry-portfolio-${userId}`,
+          async () => (await import("@/lib/portfolio/import.server")).syncForWorkflow(userId),
+          {
+            timeout: 300000,
+            meta: {
+              title: "Relire le Google Sheet",
+              description:
+                "Refait la même synchronisation pour une personne dont le Google Sheet n'avait pas répondu. En cas de nouvel échec, garde ses dernières données et le dit sur la page Portefeuille.",
+              branches: [{ id: "late-sheets", description: "Des Google Sheets n'ont pas répondu" }],
+              group: { id: "late-portfolios", label: "Portefeuilles à relire" },
             },
           },
         );
-      } catch (error) {
-        // One sheet that does not answer must not keep the others from being read.
-        console.error("A portfolio could not be synced", error);
       }
     }
   });

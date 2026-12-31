@@ -337,6 +337,33 @@ export async function syncPortfolio(userId: string): Promise<{ error: SheetFailu
   return { error: null };
 }
 
+/** People with a sheet that Google did not give at the last reading. */
+export async function unansweredSheets(): Promise<string[]> {
+  const [owners, { data, error }] = await Promise.all([
+    sheetOwners(),
+    supabaseAdmin
+      .from("portfolio_sync")
+      .select("user_id")
+      .eq("error", "unavailable")
+      .order("user_id")
+      .limit(PAGE),
+  ]);
+  if (error) throw error;
+  return data.map((row) => row.user_id).filter((id) => owners.includes(id));
+}
+
+/** One person's trouble must not keep the others from being synced, so nothing is thrown. */
+export async function syncForWorkflow(
+  userId: string,
+): Promise<{ userId: string; error: SheetFailure | null }> {
+  try {
+    return { userId, ...(await syncPortfolio(userId)) };
+  } catch (failure) {
+    console.error("A portfolio could not be synced", failure);
+    return { userId, error: "unavailable" };
+  }
+}
+
 export interface MovementSummary {
   day: string;
   kind: string;
