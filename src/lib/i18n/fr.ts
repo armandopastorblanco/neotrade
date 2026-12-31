@@ -272,6 +272,12 @@ export const fr = {
   journal: {
     orderSource: "Ordre NeoTrade",
     groupBy: "Grouper par",
+    groupTotal: "Total du groupe",
+    groupGlobal: "Résultat global",
+    groupTotalHelp:
+      "En EUR : gains réalisés + gain latent des positions détenues + dividendes cumulés.",
+    groupTotalMissing:
+      "Résultat global indisponible : un résultat ou un cours manque, ou une position du Journal n’est pas valorisée.",
     groupOptions: {
       none: "Aucun regroupement",
       stock: "Action",

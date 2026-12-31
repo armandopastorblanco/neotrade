@@ -249,6 +249,12 @@ export const es: Messages = {
   journal: {
     orderSource: "Orden NeoTrade",
     groupBy: "Agrupar por",
+    groupTotal: "Total del grupo",
+    groupGlobal: "Resultado global",
+    groupTotalHelp:
+      "En EUR: ganancias realizadas + ganancia latente de posiciones en cartera + dividendos acumulados.",
+    groupTotalMissing:
+      "Resultado global no disponible: falta un resultado o una cotización, o una posición del Diario no está valorada.",
     groupOptions: {
       none: "Sin agrupación",
       stock: "Acción",

@@ -62,6 +62,7 @@ import {
   JOURNAL_GROUPS,
   JOURNAL_SORTS,
   groupJournal,
+  journalGroupTotal,
   sortJournal,
 } from "@/lib/portfolio/journal-sort";
 
@@ -113,6 +114,15 @@ function JournalPage() {
   const bySymbol = new Map(
     portfolio.mappings.filter((row) => row.symbol).map((row) => [row.symbol, row]),
   );
+  const valued = valueBook(
+    computeBook(portfolio.movements),
+    (title) => {
+      const row = byKey.get(titleKey(title));
+      return row?.symbol ? row.last_price : null;
+    },
+    portfolio.sync?.usd_rate ?? 1,
+  ).positions;
+  const latentByKey = new Map(valued.map((position) => [titleKey(position), position.gainEur]));
   const entries = sortJournal(
     [
       ...trades.map((trade) => ({ kind: "manual" as const, trade })),
@@ -135,6 +145,9 @@ function JournalPage() {
         id: entry.trade.id,
         stock: entry.trade.symbol,
         gain,
+        open: entry.trade.closed_on === null,
+        latent: entry.kind === "sheet" ? (latentByKey.get(titleKey(entry.trade)) ?? null) : null,
+        dividends: entry.kind === "sheet" ? entry.trade.dividendsEur : 0,
         date:
           entry.trade.closed_on === null
             ? null
@@ -169,20 +182,7 @@ function JournalPage() {
     : computeStats(trades, capitalOf(trades, settings.capital, held.totalEur !== null).start);
   const money = (value: number, signed = false) =>
     formatMoney(value, hasImport ? "EUR" : settings.currency, signed);
-  const latent = hasImport
-    ? latentGain(
-        valueBook(
-          computeBook(portfolio.movements),
-          (title) => {
-            const row = byKey.get(titleKey(title));
-            return row?.symbol ? row.last_price : null;
-          },
-          portfolio.sync?.usd_rate ?? 1,
-        ).positions,
-      )
-    : stats.openCount === 0
-      ? 0
-      : null;
+  const latent = hasImport ? latentGain(valued) : stats.openCount === 0 ? 0 : null;
 
   const remove = useMutation({
     mutationFn: deleteTrade,
@@ -400,6 +400,9 @@ function JournalPage() {
                   </li>
                 ))}
               </ul>
+              {grouping !== "none" && group.entries.length > 1 && (
+                <GroupTotal rows={group.entries} />
+              )}
             </section>
           ))}
           {visible < totalItems && (
@@ -442,6 +445,42 @@ function JournalPage() {
         </AlertDialogContent>
       </AlertDialog>
     </>
+  );
+}
+
+function GroupTotal({ rows }: { rows: Parameters<typeof journalGroupTotal>[0] }) {
+  const { m } = useI18n();
+  const totals = journalGroupTotal(rows);
+  return (
+    <div
+      aria-label={m.journal.groupTotal}
+      className="mt-3 rounded-xl border border-primary/40 bg-card p-4"
+    >
+      <h3 className="mb-3 font-semibold text-primary">{m.journal.groupTotal}</h3>
+      <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {(
+          [
+            [m.journal.realizedTotal, totals.realized],
+            [m.journal.latentTotal, totals.latent],
+            [m.portfolio.position.dividends, totals.dividends],
+            [m.journal.groupGlobal, totals.total],
+          ] as const
+        ).map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd
+              className={`mt-1 font-semibold tabular-nums ${value === null ? "" : value > 0 ? "text-gain" : value < 0 ? "text-loss" : ""}`}
+            >
+              {value === null ? "–" : formatMoney(value, "EUR", true)}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-3 text-xs text-muted-foreground">{m.journal.groupTotalHelp}</p>
+      {totals.total === null && (
+        <p className="mt-1 text-xs text-muted-foreground">{m.journal.groupTotalMissing}</p>
+      )}
+    </div>
   );
 }
 

@@ -236,6 +236,12 @@ export const en: Messages = {
   journal: {
     orderSource: "NeoTrade order",
     groupBy: "Group by",
+    groupTotal: "Group total",
+    groupGlobal: "Overall result",
+    groupTotalHelp:
+      "In EUR: realized gains + unrealized gain on held positions + cumulative dividends.",
+    groupTotalMissing:
+      "Overall result unavailable: a result or price is missing, or a Journal position is not valued.",
     groupOptions: {
       none: "No grouping",
       stock: "Stock",

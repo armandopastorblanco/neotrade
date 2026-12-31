@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { groupJournal, sortJournal, type JournalSortRow } from "@/lib/portfolio/journal-sort";
+import {
+  groupJournal,
+  journalGroupTotal,
+  sortJournal,
+  type JournalSortRow,
+} from "@/lib/portfolio/journal-sort";
 
 const rows: JournalSortRow[] = [
   { id: "a", gain: -20, market: "États-Unis", sector: "Technologie", date: "2026-01-02" },
@@ -8,6 +13,37 @@ const rows: JournalSortRow[] = [
   { id: "c", gain: 10, market: "Europe", sector: "Énergie", date: "2026-01-01" },
 ];
 const ids = (result: JournalSortRow[]) => result.map((row) => row.id);
+
+describe("total du groupe", () => {
+  it("additionne les ventes partielles, les dividendes attribués et le latent sans double compte", () => {
+    expect(
+      journalGroupTotal([
+        { gain: 100, latent: null, dividends: 10, open: false },
+        { gain: -20, latent: null, dividends: 5, open: false },
+        { gain: null, latent: -30, dividends: 15, open: true },
+      ]),
+    ).toEqual({ realized: 80, latent: -30, dividends: 30, total: 80 });
+  });
+  it("ne compte pas un cours manquant comme zéro", () => {
+    expect(
+      journalGroupTotal([
+        { gain: 100, latent: null, dividends: 10, open: false },
+        { gain: null, latent: null, dividends: 5, open: true },
+      ]),
+    ).toEqual({ realized: 100, latent: null, dividends: 15, total: null });
+  });
+  it("totalise un groupe entièrement vendu et signale un résultat manquant", () => {
+    expect(journalGroupTotal([{ gain: -20, latent: null, dividends: 5, open: false }])).toEqual({
+      realized: -20,
+      latent: 0,
+      dividends: 5,
+      total: -15,
+    });
+    expect(
+      journalGroupTotal([{ gain: null, latent: null, dividends: 5, open: false }]).total,
+    ).toBeNull();
+  });
+});
 
 describe("regroupement du Journal", () => {
   const entries = rows.map((row) => ({ ...row, stock: row.id === "b" ? "BNP" : "AAPL" }));

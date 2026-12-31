@@ -4,6 +4,27 @@ export type JournalSort = (typeof JOURNAL_SORTS)[number];
 export const JOURNAL_GROUPS = ["none", "stock", "market", "sector", "year"] as const;
 export type JournalGrouping = (typeof JOURNAL_GROUPS)[number];
 
+/** Amounts are already converted to EUR; an unknown result must not become zero. */
+export function journalGroupTotal(
+  rows: { gain: number | null; latent: number | null; dividends: number; open: boolean }[],
+) {
+  const closed = rows.filter((row) => !row.open);
+  const opened = rows.filter((row) => row.open);
+  const realized = closed.some((row) => row.gain === null)
+    ? null
+    : closed.reduce((sum, row) => sum + (row.gain ?? 0), 0);
+  const latent = opened.some((row) => row.latent === null)
+    ? null
+    : opened.reduce((sum, row) => sum + (row.latent ?? 0), 0);
+  const dividends = rows.reduce((sum, row) => sum + row.dividends, 0);
+  return {
+    realized,
+    latent,
+    dividends,
+    total: realized === null || latent === null ? null : realized + latent + dividends,
+  };
+}
+
 /** Keep the selected sort inside each group; never split a stock across pages. */
 export function groupJournal<T extends JournalSortRow & { stock: string }>(
   rows: T[],
