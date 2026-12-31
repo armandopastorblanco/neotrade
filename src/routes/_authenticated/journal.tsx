@@ -1,6 +1,13 @@
 import { useMutation, useQueryClient, useSuspenseQueries } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowDownWideNarrow, ArrowUpWideNarrow, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  ArrowDownWideNarrow,
+  ArrowUpWideNarrow,
+  ChevronDown,
+  Pencil,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -21,6 +28,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Select,
   SelectContent,
@@ -63,6 +71,7 @@ import {
   JOURNAL_SORTS,
   groupJournal,
   journalGroupTotal,
+  journalGroupPercent,
   sortJournal,
 } from "@/lib/portfolio/journal-sort";
 
@@ -148,6 +157,11 @@ function JournalPage() {
         open: entry.trade.closed_on === null,
         latent: entry.kind === "sheet" ? (latentByKey.get(titleKey(entry.trade)) ?? null) : null,
         dividends: entry.kind === "sheet" ? entry.trade.dividendsEur : 0,
+        costEur:
+          entry.kind === "sheet" && entry.trade.closed_on !== null
+            ? (entry.trade.costEur ?? null)
+            : (entry.trade.entry_price * entry.trade.size) /
+              (currency === "USD" ? (portfolio.sync?.usd_rate ?? 1) : 1),
         date:
           entry.trade.closed_on === null
             ? null
@@ -353,57 +367,58 @@ function JournalPage() {
             <p className="mb-4 text-sm text-muted-foreground">{m.journal.groupYearHelp}</p>
           )}
           {displayedGroups.map((group, index) => (
-            <section
-              key={group.key}
-              aria-labelledby={grouping === "none" ? undefined : `journal-group-${index}`}
-              className="mb-6"
-            >
-              {grouping !== "none" && (
-                <h2
-                  id={`journal-group-${index}`}
-                  className="mb-3 border-b pb-2 text-lg font-semibold"
-                >
-                  {group.key ||
-                    (grouping === "year"
-                      ? m.journal.open
-                      : grouping === "market"
-                        ? m.journal.unknownMarket
-                        : m.portfolio.breakdown.unknown)}
-                  <span className="ml-2 text-sm font-normal text-muted-foreground">
-                    ({group.entries.length})
-                  </span>
-                </h2>
-              )}
-              <ul aria-label={m.journal.list} className="grid gap-3 lg:grid-cols-2">
-                {group.entries.map((entry) => (
-                  <li key={entry.trade.id}>
-                    {(sort === "market" || sort === "sector") && (
-                      <p className="mb-1 text-xs font-medium text-muted-foreground">
-                        {sort === "market"
-                          ? (entry.market ?? m.journal.unknownMarket)
-                          : (entry.sector ?? m.portfolio.breakdown.unknown)}
-                      </p>
-                    )}
-                    {entry.kind === "sheet" ? (
-                      <ImportedCard
-                        trade={entry.trade}
-                        orders={ordersOf(entry.trade, orders.tickets, orders.executions)}
-                      />
-                    ) : (
-                      <TradeCard
-                        trade={entry.trade}
-                        currency={settings.currency}
-                        onEdit={() => setEditing(entry.trade)}
-                        onDelete={() => setDeleting(entry.trade)}
-                      />
-                    )}
-                  </li>
-                ))}
-              </ul>
-              {grouping !== "none" && group.entries.length > 1 && (
-                <GroupTotal rows={group.entries} />
-              )}
-            </section>
+            <Collapsible key={`${grouping}:${group.key}`} defaultOpen={grouping === "none"} asChild>
+              <section
+                aria-labelledby={grouping === "none" ? undefined : `journal-group-${index}`}
+                className="mb-6"
+              >
+                {grouping !== "none" && (
+                  <h2
+                    id={`journal-group-${index}`}
+                    className="mb-3 border-b pb-2 text-lg font-semibold"
+                  >
+                    {group.key ||
+                      (grouping === "year"
+                        ? m.journal.open
+                        : grouping === "market"
+                          ? m.journal.unknownMarket
+                          : m.portfolio.breakdown.unknown)}
+                    <span className="ml-2 text-sm font-normal text-muted-foreground">
+                      ({group.entries.length})
+                    </span>
+                  </h2>
+                )}
+                {grouping !== "none" && <GroupTotal rows={group.entries} />}
+                <CollapsibleContent className="mt-3">
+                  <ul aria-label={m.journal.list} className="grid gap-3 lg:grid-cols-2">
+                    {group.entries.map((entry) => (
+                      <li key={entry.trade.id}>
+                        {(sort === "market" || sort === "sector") && (
+                          <p className="mb-1 text-xs font-medium text-muted-foreground">
+                            {sort === "market"
+                              ? (entry.market ?? m.journal.unknownMarket)
+                              : (entry.sector ?? m.portfolio.breakdown.unknown)}
+                          </p>
+                        )}
+                        {entry.kind === "sheet" ? (
+                          <ImportedCard
+                            trade={entry.trade}
+                            orders={ordersOf(entry.trade, orders.tickets, orders.executions)}
+                          />
+                        ) : (
+                          <TradeCard
+                            trade={entry.trade}
+                            currency={settings.currency}
+                            onEdit={() => setEditing(entry.trade)}
+                            onDelete={() => setDeleting(entry.trade)}
+                          />
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </CollapsibleContent>
+              </section>
+            </Collapsible>
           ))}
           {visible < totalItems && (
             <Button
@@ -448,35 +463,49 @@ function JournalPage() {
   );
 }
 
-function GroupTotal({ rows }: { rows: Parameters<typeof journalGroupTotal>[0] }) {
+function GroupTotal({ rows }: { rows: Parameters<typeof journalGroupPercent>[0] }) {
   const { m } = useI18n();
   const totals = journalGroupTotal(rows);
+  const percentages = journalGroupPercent(rows);
   return (
     <div
       aria-label={m.journal.groupTotal}
-      className="mt-3 rounded-xl border border-primary/40 bg-card p-4"
+      className="rounded-xl border border-primary/40 bg-card p-4"
     >
-      <h3 className="mb-3 font-semibold text-primary">{m.journal.groupTotal}</h3>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h3 className="font-semibold text-primary">{m.journal.groupTotal}</h3>
+        <CollapsibleTrigger asChild>
+          <Button variant="ghost" size="icon" aria-label={m.journal.groupDetails} className="group">
+            <ChevronDown className="transition-transform group-data-[state=open]:rotate-180" />
+          </Button>
+        </CollapsibleTrigger>
+      </div>
       <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {(
           [
-            [m.journal.realizedTotal, totals.realized],
-            [m.journal.latentTotal, totals.latent],
-            [m.portfolio.position.dividends, totals.dividends],
-            [m.journal.groupGlobal, totals.total],
+            [m.journal.realizedTotal, totals.realized, percentages.realized],
+            [m.journal.latentTotal, totals.latent, undefined],
+            [m.portfolio.position.dividends, totals.dividends, undefined],
+            [m.journal.groupGlobal, totals.total, percentages.total],
           ] as const
-        ).map(([label, value]) => (
+        ).map(([label, value, percent]) => (
           <div key={label}>
             <dt className="text-xs text-muted-foreground">{label}</dt>
             <dd
               className={`mt-1 font-semibold tabular-nums ${value === null ? "" : value > 0 ? "text-gain" : value < 0 ? "text-loss" : ""}`}
             >
               {value === null ? "–" : formatMoney(value, "EUR", true)}
+              {percent !== undefined && (
+                <span className="mt-1 block text-sm">
+                  {percent === null ? "–" : formatPercent(percent, true)}
+                </span>
+              )}
             </dd>
           </div>
         ))}
       </dl>
       <p className="mt-3 text-xs text-muted-foreground">{m.journal.groupTotalHelp}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{m.journal.groupPercentHelp}</p>
       {totals.total === null && (
         <p className="mt-1 text-xs text-muted-foreground">{m.journal.groupTotalMissing}</p>
       )}

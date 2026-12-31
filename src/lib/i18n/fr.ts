@@ -273,6 +273,9 @@ export const fr = {
     orderSource: "Ordre NeoTrade",
     groupBy: "Grouper par",
     groupTotal: "Total du groupe",
+    groupDetails: "Afficher ou masquer le détail du groupe",
+    groupPercentHelp:
+      "% réalisé : rapporté au coût des actions vendues. % global : rapporté au coût de toutes les actions du groupe, vendues et détenues.",
     groupGlobal: "Résultat global",
     groupTotalHelp:
       "En EUR : gains réalisés + gain latent des positions détenues + dividendes cumulés.",

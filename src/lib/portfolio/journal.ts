@@ -13,6 +13,8 @@ export interface ImportedTrade extends TradeLike {
   ticker: string;
   result: number | null;
   resultEur: number | null;
+  /** Cost of sold shares converted at the same historical rate as their result. */
+  costEur?: number | null;
   /** Net dividends received by the shares of this card only, tax corrections included. */
   dividends: number;
   dividendsEur: number;
@@ -31,6 +33,7 @@ export function latentGain(positions: Pick<ValuedPosition, "gainEur">[]): number
 export function importedJournal(movements: Movement[], mappings: Mapping[]): ImportedTrade[] {
   const book = computeBook(movements);
   const byKey = new Map(mappings.map((m) => [titleKey(m), m]));
+  const byId = new Map(movements.map((m) => [m.id, m]));
   const base = (t: Title & Pick<ImportedTrade, "dividends" | "dividendsEur">) => ({
     ticker: t.ticker,
     currency: t.currency,
@@ -53,6 +56,12 @@ export function importedJournal(movements: Movement[], mappings: Mapping[]): Imp
       created_at: s.occurredAt,
       result: s.result,
       resultEur: s.resultEur,
+      costEur:
+        s.currency === "EUR"
+          ? s.entryPrice * s.quantity
+          : (byId.get(s.id)?.fx_rate ?? 0) > 0
+            ? (s.entryPrice * s.quantity) / (byId.get(s.id)?.fx_rate ?? 1)
+            : null,
     })),
     ...book.open.map((p) => ({
       ...base(p),

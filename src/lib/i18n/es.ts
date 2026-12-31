@@ -250,6 +250,9 @@ export const es: Messages = {
     orderSource: "Orden NeoTrade",
     groupBy: "Agrupar por",
     groupTotal: "Total del grupo",
+    groupDetails: "Mostrar u ocultar el detalle del grupo",
+    groupPercentHelp:
+      "% realizado: respecto al coste de las acciones vendidas. % global: respecto al coste de todas las acciones del grupo, vendidas y en cartera.",
     groupGlobal: "Resultado global",
     groupTotalHelp:
       "En EUR: ganancias realizadas + ganancia latente de posiciones en cartera + dividendos acumulados.",

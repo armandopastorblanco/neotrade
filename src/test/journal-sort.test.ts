@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   groupJournal,
   journalGroupTotal,
+  journalGroupPercent,
   sortJournal,
   type JournalSortRow,
 } from "@/lib/portfolio/journal-sort";
@@ -15,6 +16,24 @@ const rows: JournalSortRow[] = [
 const ids = (result: JournalSortRow[]) => result.map((row) => row.id);
 
 describe("total du groupe", () => {
+  it("calcule les pourcentages pondérés sur les coûts vendus et globaux", () => {
+    expect(
+      journalGroupPercent([
+        { gain: 100, latent: null, dividends: 10, open: false, costEur: 1000 },
+        { gain: -20, latent: null, dividends: 5, open: false, costEur: 3000 },
+        { gain: null, latent: -30, dividends: 15, open: true, costEur: 1000 },
+      ]),
+    ).toEqual({ realized: 2, total: 1.6 });
+  });
+  it("garde le signe des pertes et refuse les pourcentages sans coût positif", () => {
+    expect(
+      journalGroupPercent([{ gain: -20, latent: null, dividends: 5, open: false, costEur: 100 }]),
+    ).toEqual({ realized: -20, total: -15 });
+    for (const costEur of [null, 0])
+      expect(
+        journalGroupPercent([{ gain: 20, latent: null, dividends: 0, open: false, costEur }]),
+      ).toEqual({ realized: null, total: null });
+  });
   it("additionne les ventes partielles, les dividendes attribués et le latent sans double compte", () => {
     expect(
       journalGroupTotal([

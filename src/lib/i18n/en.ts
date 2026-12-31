@@ -237,6 +237,9 @@ export const en: Messages = {
     orderSource: "NeoTrade order",
     groupBy: "Group by",
     groupTotal: "Group total",
+    groupDetails: "Show or hide group details",
+    groupPercentHelp:
+      "Realized %: relative to the cost of sold shares. Overall %: relative to the cost of all shares in the group, sold and held.",
     groupGlobal: "Overall result",
     groupTotalHelp:
       "In EUR: realized gains + unrealized gain on held positions + cumulative dividends.",

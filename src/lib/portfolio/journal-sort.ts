@@ -4,6 +4,26 @@ export type JournalSort = (typeof JOURNAL_SORTS)[number];
 export const JOURNAL_GROUPS = ["none", "stock", "market", "sector", "year"] as const;
 export type JournalGrouping = (typeof JOURNAL_GROUPS)[number];
 
+/** Weighted performance, not the average of individual trade percentages. */
+export function journalGroupPercent(
+  rows: {
+    gain: number | null;
+    latent: number | null;
+    dividends: number;
+    open: boolean;
+    costEur: number | null;
+  }[],
+) {
+  const totals = journalGroupTotal(rows);
+  const closed = rows.filter((row) => !row.open);
+  const percent = (gain: number | null, entries: typeof rows) => {
+    if (gain === null || entries.some((row) => row.costEur === null)) return null;
+    const cost = entries.reduce((sum, row) => sum + (row.costEur ?? 0), 0);
+    return cost > 0 ? (gain / cost) * 100 : null;
+  };
+  return { realized: percent(totals.realized, closed), total: percent(totals.total, rows) };
+}
+
 /** Amounts are already converted to EUR; an unknown result must not become zero. */
 export function journalGroupTotal(
   rows: { gain: number | null; latent: number | null; dividends: number; open: boolean }[],
