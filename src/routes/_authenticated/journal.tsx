@@ -58,12 +58,18 @@ import {
   type ImportedTrade,
 } from "@/lib/portfolio/journal";
 import { computeBook, titleKey, totalWithDividends, valueBook } from "@/lib/portfolio/compute";
-import { JOURNAL_SORTS, sortJournal } from "@/lib/portfolio/journal-sort";
+import {
+  JOURNAL_GROUPS,
+  JOURNAL_SORTS,
+  groupJournal,
+  sortJournal,
+} from "@/lib/portfolio/journal-sort";
 
 export const Route = createFileRoute("/_authenticated/journal")({
   validateSearch: z.object({
     sort: z.string().optional(),
     order: z.string().optional(),
+    group: z.string().optional(),
   }),
   head: () => pageMeta("journal"),
   loader: ({ context: { queryClient } }) =>
@@ -88,6 +94,7 @@ function JournalPage() {
   const navigate = Route.useNavigate();
   const sort = JOURNAL_SORTS.find((value) => value === search.sort) ?? "date";
   const ascending = search.order === "asc";
+  const grouping = JOURNAL_GROUPS.find((value) => value === search.group) ?? "none";
   const [
     { data: trades },
     { data: settings },
@@ -126,6 +133,7 @@ function JournalPage() {
       return {
         ...entry,
         id: entry.trade.id,
+        stock: entry.trade.symbol,
         gain,
         date:
           entry.trade.closed_on === null
@@ -144,6 +152,12 @@ function JournalPage() {
     ascending,
     lang,
   );
+  const groups = groupJournal(entries, grouping);
+  const displayedGroups =
+    grouping === "none"
+      ? groups.map((group) => ({ ...group, entries: group.entries.slice(0, visible) }))
+      : groups.slice(0, visible);
+  const totalItems = grouping === "none" ? entries.length : groups.length;
   const hasImport = portfolio.movements.length > 0;
   const stats = hasImport
     ? journalStats(
@@ -313,34 +327,82 @@ function JournalPage() {
               {ascending ? <ArrowUpWideNarrow /> : <ArrowDownWideNarrow />}
               {ascending ? m.journal.ascending : m.journal.descending}
             </Button>
+            <span id="journal-group-label" className="text-sm font-medium">
+              {m.journal.groupBy}
+            </span>
+            <Select
+              value={grouping}
+              onValueChange={(value) => {
+                setVisible(PAGE);
+                void navigate({ search: (prev) => ({ ...prev, group: value }) });
+              }}
+            >
+              <SelectTrigger aria-labelledby="journal-group-label" className="w-48">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {JOURNAL_GROUPS.map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {m.journal.groupOptions[value]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
-          <ul aria-label={m.journal.list} className="grid gap-3 lg:grid-cols-2">
-            {entries.slice(0, visible).map((entry) => (
-              <li key={entry.trade.id}>
-                {(sort === "market" || sort === "sector") && (
-                  <p className="mb-1 text-xs font-medium text-muted-foreground">
-                    {sort === "market"
-                      ? (entry.market ?? m.journal.unknownMarket)
-                      : (entry.sector ?? m.portfolio.breakdown.unknown)}
-                  </p>
-                )}
-                {entry.kind === "sheet" ? (
-                  <ImportedCard
-                    trade={entry.trade}
-                    orders={ordersOf(entry.trade, orders.tickets, orders.executions)}
-                  />
-                ) : (
-                  <TradeCard
-                    trade={entry.trade}
-                    currency={settings.currency}
-                    onEdit={() => setEditing(entry.trade)}
-                    onDelete={() => setDeleting(entry.trade)}
-                  />
-                )}
-              </li>
-            ))}
-          </ul>
-          {visible < entries.length && (
+          {grouping === "year" && (
+            <p className="mb-4 text-sm text-muted-foreground">{m.journal.groupYearHelp}</p>
+          )}
+          {displayedGroups.map((group, index) => (
+            <section
+              key={group.key}
+              aria-labelledby={grouping === "none" ? undefined : `journal-group-${index}`}
+              className="mb-6"
+            >
+              {grouping !== "none" && (
+                <h2
+                  id={`journal-group-${index}`}
+                  className="mb-3 border-b pb-2 text-lg font-semibold"
+                >
+                  {group.key ||
+                    (grouping === "year"
+                      ? m.journal.open
+                      : grouping === "market"
+                        ? m.journal.unknownMarket
+                        : m.portfolio.breakdown.unknown)}
+                  <span className="ml-2 text-sm font-normal text-muted-foreground">
+                    ({group.entries.length})
+                  </span>
+                </h2>
+              )}
+              <ul aria-label={m.journal.list} className="grid gap-3 lg:grid-cols-2">
+                {group.entries.map((entry) => (
+                  <li key={entry.trade.id}>
+                    {(sort === "market" || sort === "sector") && (
+                      <p className="mb-1 text-xs font-medium text-muted-foreground">
+                        {sort === "market"
+                          ? (entry.market ?? m.journal.unknownMarket)
+                          : (entry.sector ?? m.portfolio.breakdown.unknown)}
+                      </p>
+                    )}
+                    {entry.kind === "sheet" ? (
+                      <ImportedCard
+                        trade={entry.trade}
+                        orders={ordersOf(entry.trade, orders.tickets, orders.executions)}
+                      />
+                    ) : (
+                      <TradeCard
+                        trade={entry.trade}
+                        currency={settings.currency}
+                        onEdit={() => setEditing(entry.trade)}
+                        onDelete={() => setDeleting(entry.trade)}
+                      />
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+          {visible < totalItems && (
             <Button
               variant="outline"
               className="mt-5 w-full md:w-auto"

@@ -271,6 +271,16 @@ export const fr = {
   },
   journal: {
     orderSource: "Ordre NeoTrade",
+    groupBy: "Grouper par",
+    groupOptions: {
+      none: "Aucun regroupement",
+      stock: "Action",
+      market: "Marché",
+      sector: "Secteur",
+      year: "Année",
+    },
+    groupYearHelp:
+      "Année de vente ; les positions encore détenues sont regroupées dans « Ouvert ».",
     sortBy: "Trier par",
     sortOptions: {
       gain: "Gain réalisé",

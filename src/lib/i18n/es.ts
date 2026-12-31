@@ -248,6 +248,15 @@ export const es: Messages = {
   },
   journal: {
     orderSource: "Orden NeoTrade",
+    groupBy: "Agrupar por",
+    groupOptions: {
+      none: "Sin agrupación",
+      stock: "Acción",
+      market: "Mercado",
+      sector: "Sector",
+      year: "Año",
+    },
+    groupYearHelp: "Año de venta; las posiciones aún en cartera se agrupan en « Abierta ».",
     sortBy: "Ordenar por",
     sortOptions: {
       gain: "Ganancia realizada",

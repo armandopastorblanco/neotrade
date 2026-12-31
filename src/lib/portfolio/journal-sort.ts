@@ -1,6 +1,29 @@
 export const JOURNAL_SORTS = ["gain", "market", "date", "sector"] as const;
 export type JournalSort = (typeof JOURNAL_SORTS)[number];
 
+export const JOURNAL_GROUPS = ["none", "stock", "market", "sector", "year"] as const;
+export type JournalGrouping = (typeof JOURNAL_GROUPS)[number];
+
+/** Keep the selected sort inside each group; never split a stock across pages. */
+export function groupJournal<T extends JournalSortRow & { stock: string }>(
+  rows: T[],
+  grouping: JournalGrouping,
+): { key: string; entries: T[] }[] {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const key =
+      grouping === "none"
+        ? ""
+        : grouping === "year"
+          ? (row.date?.slice(0, 4) ?? "")
+          : (row[grouping] ?? "");
+    const entries = groups.get(key) ?? [];
+    entries.push(row);
+    groups.set(key, entries);
+  }
+  return [...groups].map(([key, entries]) => ({ key, entries }));
+}
+
 export interface JournalSortRow {
   id: string;
   gain: number | null;
