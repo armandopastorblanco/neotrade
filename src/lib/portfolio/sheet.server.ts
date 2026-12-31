@@ -1,4 +1,5 @@
 import type { SheetFailure } from "@/lib/portfolio/report";
+import { MAX_FILE_BYTES } from "@/lib/portfolio/report";
 
 export class SheetError extends Error {
   constructor(
@@ -10,34 +11,48 @@ export class SheetError extends Error {
   }
 }
 
-/** Tab "moves" of the sheet. */
-const TAB = "1630023820";
+export interface SheetAddress {
+  sheet_id: string;
+  /** Null for the first tab. */
+  tab_id: string | null;
+}
+
+/** Id and tab of a sheet from the link its owner pasted. Null for any other address. */
+export function readSheetLink(link: string): SheetAddress | null {
+  const match =
+    /^https:\/\/docs\.google\.com\/spreadsheets\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]{20,100})(?:[/?#]|$)/.exec(
+      link.trim(),
+    );
+  if (!match?.[1]) return null;
+  return { sheet_id: match[1], tab_id: /[?#&]gid=(\d{1,12})(?:&|#|$)/.exec(link)?.[1] ?? null };
+}
 
 /**
  * Downloads the tab as CSV. Read only: the plain export needs no account and cannot write. The
  * "gviz" address is not used because it alters some values. The address never leaves the server,
  * not even in an error or a log.
  */
-export async function downloadSheet(): Promise<string> {
-  const id = process.env["GOOGLE_SHEET_ID"];
-  if (!id) throw new SheetError("secret");
-  const url = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}/export?format=csv&gid=${TAB}`;
+export async function downloadSheet({ sheet_id, tab_id }: SheetAddress): Promise<Uint8Array> {
+  const url = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheet_id)}/export?format=csv${
+    tab_id ? `&gid=${encodeURIComponent(tab_id)}` : ""
+  }`;
   let response: Response;
-  let text: string;
+  let bytes: Uint8Array;
   try {
     response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-    text = await response.text();
+    bytes = new Uint8Array(await response.arrayBuffer());
   } catch {
     console.error("The portfolio sheet did not answer");
     throw new SheetError("unavailable");
   }
   // A sheet that is no longer shared answers with a sign-in page, sometimes with status 200.
   const isCsv = (response.headers.get("content-type") ?? "").includes("text/csv");
-  if ([401, 403, 404].includes(response.status) || (response.ok && !isCsv))
+  if ([400, 401, 403, 404, 410].includes(response.status) || (response.ok && !isCsv))
     throw new SheetError("access");
   if (!response.ok) {
     console.error("The portfolio sheet answered", response.status);
     throw new SheetError("unavailable");
   }
-  return text;
+  if (bytes.length > MAX_FILE_BYTES) throw new SheetError("large");
+  return bytes;
 }

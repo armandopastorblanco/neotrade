@@ -6,9 +6,11 @@ import { cn } from "@/lib/utils";
 
 export type MappingsByKey = Map<string, TickerMapping>;
 
-/** Name the owner chose, or Revolut's ticker until then. */
-export const nameOf = (byKey: MappingsByKey, title: Title) =>
-  byKey.get(titleKey(title))?.name ?? title.ticker;
+/** Name of the chosen stock, or until then the one in the file, or the broker's code. */
+export const nameOf = (byKey: MappingsByKey, title: Title) => {
+  const row = byKey.get(titleKey(title));
+  return row?.name ?? row?.imported_name ?? title.ticker;
+};
 
 export const tone = (value: number | null) =>
   value === null || Math.abs(value) < 0.005 ? "" : value > 0 ? "text-gain" : "text-loss";

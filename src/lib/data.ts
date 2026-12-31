@@ -2,7 +2,7 @@ import { queryOptions, type QueryClient } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
 import type { Json, Tables, TablesInsert } from "@/integrations/supabase/types";
-import { readExchangeRate } from "@/lib/exchange-rate";
+import { readDailyRates, readExchangeRate } from "@/lib/exchange-rate";
 import { getLang, isLang, isLangPending, markLangPending, setLang, type Lang } from "@/lib/i18n";
 import { changedFields, readPreferences, type Preferences } from "@/lib/preferences";
 import { isSameCompany } from "@/lib/company-name";
@@ -11,7 +11,7 @@ import { readReport, type SavedReport } from "@/lib/fundamentals-history";
 import type { OrderStatus, OrderType } from "@/lib/orders";
 import { titleKey, type Movement } from "@/lib/portfolio/compute";
 import { isHeld } from "@/lib/portfolio/held";
-import { analysisSchema, syncReportSchema } from "@/lib/portfolio/report";
+import { analysisSchema, syncReportSchema, type Source } from "@/lib/portfolio/report";
 import {
   isActiveSale,
   saleCategory,
@@ -358,7 +358,14 @@ export async function removeUniverseStock(id: string) {
   if (error) throw error;
 }
 
-export type PortfolioMovement = Movement & { id: string; type: string; raw: string };
+export type PortfolioMovement = Movement & {
+  id: string;
+  type: string;
+  raw: string;
+  source: Source;
+  note: string;
+  fees: number | null;
+};
 export type TickerMapping = Omit<Tables<"ticker_mapping">, "user_id" | "closes" | "sector"> & {
   sector: Sector | null;
 };
@@ -367,17 +374,17 @@ export type TickerMapping = Omit<Tables<"ticker_mapping">, "user_id" | "closes" 
 export const portfolioQuery = queryOptions({
   queryKey: ["portfolio"],
   queryFn: async () => {
-    const [sync, mappings, snapshots] = await Promise.all([
+    const [sync, mappings, snapshots, sheet] = await Promise.all([
       supabase
         .from("portfolio_sync")
         .select(
-          "attempted_at, synced_at, error, error_detail, report, usd_rate, valued_at, analysis, analysis_at, sales_checked_at, sales_unread",
+          "attempted_at, synced_at, sheet_synced_at, csv_imported_at, error, error_detail, report, usd_rate, valued_at, analysis, analysis_at, sales_checked_at, sales_unread",
         )
         .maybeSingle(),
       supabase
         .from("ticker_mapping")
         .select(
-          "ticker, currency, symbol, name, sector, last_price, priced_at, created_at, updated_at",
+          "ticker, currency, symbol, name, imported_name, isin, sector, last_price, priced_at, created_at, updated_at",
         )
         .order("ticker")
         .order("currency")
@@ -388,16 +395,19 @@ export const portfolioQuery = queryOptions({
         // Newest first, so that a very long history only loses its oldest weeks.
         .order("week_on", { ascending: false })
         .limit(1000),
+      // The address itself is out of reach of the browser.
+      supabase.from("portfolio_sheets").select("connected_at").maybeSingle(),
     ]);
     if (sync.error) throw sync.error;
     if (mappings.error) throw mappings.error;
     if (snapshots.error) throw snapshots.error;
+    if (sheet.error) throw sheet.error;
     const movements: PortfolioMovement[] = [];
     for (;;) {
       const { data, error } = await supabase
         .from("portfolio_movements")
         .select(
-          "id, occurred_at, ticker, type, kind, quantity, price, amount, currency, fx_rate, issues, raw",
+          "id, occurred_at, ticker, type, kind, quantity, price, amount, currency, fx_rate, issues, raw, source, note, fees",
         )
         .order("occurred_at")
         .order("id")
@@ -414,6 +424,8 @@ export const portfolioQuery = queryOptions({
       },
       mappings: mappings.data as TickerMapping[],
       snapshots: snapshots.data.reverse(),
+      /** Day the person connected a Google Sheet, null without one. */
+      sheetConnectedAt: sheet.data?.connected_at ?? null,
       movements,
     };
   },
@@ -717,6 +729,37 @@ export const refreshPortfolio = (queryClient: QueryClient) =>
       chartKey,
     ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
   );
+
+/** What the administrator sets for everyone. */
+export const appSettingsQuery = queryOptions({
+  queryKey: ["app-settings"],
+  queryFn: async () => {
+    const { data, error } = await supabase
+      .from("app_settings")
+      .select("sheet_template_url")
+      .maybeSingle();
+    if (error) throw error;
+    return { sheetTemplateUrl: data?.sheet_template_url ?? null };
+  },
+});
+
+export async function saveSheetTemplate(sheet_template_url: string | null) {
+  const { error } = await supabase
+    .from("app_settings")
+    .update({ sheet_template_url, updated_at: new Date().toISOString() })
+    .eq("id", true)
+    .select("id")
+    .single(); // Fails when the change was refused, instead of passing in silence.
+  if (error) throw error;
+}
+
+/** The central banks' rate of a day, or the last one before it. */
+export const dayRateQuery = (from: string, to: string, day: string) =>
+  queryOptions({
+    queryKey: ["day-rate", from, to, day],
+    staleTime: Number.POSITIVE_INFINITY,
+    queryFn: async () => (await readDailyRates(from, to, day))?.(day) ?? null,
+  });
 
 /** The calculator asks for the rate when this one is null. */
 export const exchangeRateQuery = (from: string, to: string) =>

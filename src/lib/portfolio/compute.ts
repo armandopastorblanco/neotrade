@@ -12,6 +12,7 @@ export interface Movement {
   currency: string | null;
   fx_rate: number | null;
   issues: string[];
+  source?: string;
 }
 
 /** A stock as Revolut names it. The same ticker in another currency is another stock. */
@@ -293,6 +294,13 @@ export function computeBook(movements: Movement[], before = "9999"): Book {
   }
   return book;
 }
+
+/**
+ * Whether a position opened on `day` is the one held now, even if an older purchase or a corrected
+ * date moved its first day: nothing closed it in between.
+ */
+export const isSameHolding = (book: Book, title: Title, day: string): boolean =>
+  !book.closed.some((c) => titleKey(c) === titleKey(title) && c.closedOn >= day);
 
 export interface ValuedPosition extends OpenPosition {
   /** The last four are null while the stock has no price. */

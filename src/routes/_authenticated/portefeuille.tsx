@@ -1,7 +1,7 @@
 import { useSuspenseQueries } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { TriangleAlert } from "lucide-react";
-import { useMemo, type ReactNode } from "react";
+import { FileUp, Plus, TriangleAlert } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
 import { z } from "zod";
 
 import { PageHeader } from "@/components/page-header";
@@ -10,7 +10,10 @@ import { Associations } from "@/components/portfolio/associations";
 import { BreakdownCharts } from "@/components/portfolio/breakdown-charts";
 import { DividendTable } from "@/components/portfolio/dividend-table";
 import { History } from "@/components/portfolio/history";
+import { DeletePortfolio, ImportPanel } from "@/components/portfolio/import-panel";
 import { ImportReport } from "@/components/portfolio/import-report";
+import { MovementDialog } from "@/components/portfolio/movement-dialog";
+import { MovementList, sourceOf } from "@/components/portfolio/movement-list";
 import { PositionList } from "@/components/portfolio/position-list";
 import { Summary } from "@/components/portfolio/summary";
 import { SyncButton } from "@/components/portfolio/sync-button";
@@ -20,7 +23,6 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   holdingRatingsQuery,
-  isAdminQuery,
   opportunitiesQuery,
   portfolioQuery,
   positionLevelsQuery,
@@ -36,6 +38,7 @@ export const Route = createFileRoute("/_authenticated/portefeuille")({
   validateSearch: z.object({
     onglet: z.string().default("positions").catch("positions"),
     periode: z.string().default("annees").catch("annees"),
+    source: z.string().optional().catch(undefined),
   }),
   head: () => pageMeta("portfolio"),
   loader: ({ context: { queryClient } }) =>
@@ -44,7 +47,6 @@ export const Route = createFileRoute("/_authenticated/portefeuille")({
       queryClient.ensureQueryData(holdingRatingsQuery),
       queryClient.ensureQueryData(positionLevelsQuery),
       queryClient.ensureQueryData(opportunitiesQuery),
-      queryClient.ensureQueryData(isAdminQuery),
     ]),
   component: PortfolioPage,
   pendingComponent: RoutePending,
@@ -56,24 +58,14 @@ const TABS = ["positions", "historique", "dividendes", "import"] as const;
 
 function PortfolioPage() {
   const { m } = useI18n();
-  const { onglet, periode } = Route.useSearch();
+  const { onglet, periode, source } = Route.useSearch();
+  const [adding, setAdding] = useState(false);
   const navigate = Route.useNavigate();
-  const [
-    { data: portfolio },
-    { data: ratings },
-    { data: isOwner },
-    { data: levels },
-    { data: opportunities },
-  ] = useSuspenseQueries({
-    queries: [
-      portfolioQuery,
-      holdingRatingsQuery,
-      isAdminQuery,
-      positionLevelsQuery,
-      opportunitiesQuery,
-    ],
-  });
-  const { sync, mappings, movements, snapshots } = portfolio;
+  const [{ data: portfolio }, { data: ratings }, { data: levels }, { data: opportunities }] =
+    useSuspenseQueries({
+      queries: [portfolioQuery, holdingRatingsQuery, positionLevelsQuery, opportunitiesQuery],
+    });
+  const { sync, mappings, movements, snapshots, sheetConnectedAt } = portfolio;
 
   const { book, valuation, byKey } = useMemo(() => {
     const rows = new Map(mappings.map((row) => [titleKey(row), row]));
@@ -97,17 +89,48 @@ function PortfolioPage() {
   const tab = TABS.find((t) => t === onglet) ?? "positions";
   const range = isChartRange(periode) ? periode : "annees";
   const missing = valuation.missing.length;
+  const sheetReadAt = sync?.sheet_synced_at ?? null;
+  const updated =
+    sheetConnectedAt && sheetReadAt
+      ? m.portfolio.lastSync(formatDateTime(sheetReadAt))
+      : sync?.csv_imported_at
+        ? m.importer.lastFile(formatDateTime(sync.csv_imported_at))
+        : null;
+  const held = sync?.report?.source === "sheet" ? sync.report.held : 0;
+  const panel = (
+    <ImportPanel
+      sheetConnectedAt={sheetConnectedAt}
+      csvImportedAt={sync?.csv_imported_at ?? null}
+      report={sync?.report ?? null}
+    />
+  );
 
   return (
     <>
       <PageHeader
         title={m.nav.portfolio}
-        {...(syncedAt && { description: m.portfolio.lastSync(formatDateTime(syncedAt)) })}
+        {...(updated && { description: updated })}
+        action={
+          <Button onClick={() => setAdding(true)}>
+            <Plus /> <span className="hidden sm:inline">{m.movement.add}</span>
+            <span className="sm:hidden">{m.movement.addShort}</span>
+          </Button>
+        }
       />
-      {isOwner && syncedAt && (
+      <MovementDialog open={adding} onClose={() => setAdding(false)} />
+      {sheetConnectedAt && syncedAt && (
         <div className="-mt-3 mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <SyncButton />
+          <SyncButton variant="outline" />
           <p className="text-sm text-muted-foreground">{m.portfolio.schedule}</p>
+        </div>
+      )}
+      {!sheetConnectedAt && sync?.csv_imported_at && tab !== "import" && (
+        <div className="-mt-3 mb-6">
+          <Button asChild variant="outline">
+            <Link to="." search={(prev) => ({ ...prev, onglet: "import" })}>
+              <FileUp /> {m.importer.dropAgain}
+            </Link>
+          </Button>
         </div>
       )}
       {failure && (
@@ -120,22 +143,32 @@ function PortfolioPage() {
           </p>
           {syncedAt && (
             <p className="mt-1 text-muted-foreground">
-              {m.portfolio.kept(formatDateTime(syncedAt))}
+              {m.portfolio.kept(formatDateTime(sheetReadAt ?? syncedAt))}
             </p>
           )}
         </Notice>
       )}
 
       {!syncedAt ? (
-        <div className="max-w-prose py-6">
-          <h2 className="text-lg font-semibold">{m.portfolio.emptyTitle}</h2>
-          <p className="mt-2 mb-5 text-muted-foreground">
-            {isOwner ? m.portfolio.emptyText : m.portfolio.emptyReadOnly}
-          </p>
-          {isOwner && <SyncButton />}
-        </div>
+        <>
+          <div className="mb-10 max-w-prose">
+            <h2 className="text-lg font-semibold">{m.portfolio.emptyTitle}</h2>
+            <p className="mt-2 text-muted-foreground">{m.portfolio.emptyText}</p>
+          </div>
+          {panel}
+        </>
       ) : (
         <>
+          {held > 0 && sheetConnectedAt && tab !== "import" && (
+            <Notice>
+              <p>{m.importer.held(held)}</p>
+              <Button asChild className="mt-3">
+                <Link to="." search={(prev) => ({ ...prev, onglet: "import" })}>
+                  {m.importer.answer}
+                </Link>
+              </Button>
+            </Notice>
+          )}
           {missing > 0 && tab !== "import" && (
             <Notice>
               <p>{m.portfolio.associateNotice(missing)}</p>
@@ -204,12 +237,26 @@ function PortfolioPage() {
               />
             </TabsContent>
             <TabsContent value="historique" className="mt-5">
+              <MovementList
+                movements={movements}
+                byKey={byKey}
+                source={sourceOf(source ?? "")}
+                onSourceChange={(value) =>
+                  void navigate({
+                    to: ".",
+                    search: ({ source: _old, ...prev }) =>
+                      value ? { ...prev, source: value } : prev,
+                    resetScroll: false,
+                  })
+                }
+              />
               <History book={book} byKey={byKey} />
             </TabsContent>
             <TabsContent value="dividendes" className="mt-5">
               <DividendTable dividends={book.dividends} byKey={byKey} />
             </TabsContent>
             <TabsContent value="import" className="mt-5 space-y-10">
+              {panel}
               <Associations mappings={mappings} movements={movements} open={book.open} />
               <ImportReport
                 report={sync?.report ?? null}
@@ -217,6 +264,7 @@ function PortfolioPage() {
                 titles={book.titles}
                 byKey={byKey}
               />
+              <DeletePortfolio />
             </TabsContent>
           </Tabs>
         </>

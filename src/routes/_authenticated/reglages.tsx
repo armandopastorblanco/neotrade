@@ -5,9 +5,16 @@ import { LogOut } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/route-states";
 import { ControlCenter } from "@/components/settings/control-center";
+import { TemplateSetting } from "@/components/settings/template-setting";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { holdingsQuery, isAdminQuery, settingsQuery, universeQuery } from "@/lib/data";
+import {
+  appSettingsQuery,
+  holdingsQuery,
+  isAdminQuery,
+  settingsQuery,
+  universeQuery,
+} from "@/lib/data";
 import { useI18n } from "@/lib/i18n";
 import { pageMeta } from "@/lib/page-meta";
 
@@ -19,6 +26,7 @@ export const Route = createFileRoute("/_authenticated/reglages")({
       queryClient.ensureQueryData(isAdminQuery),
       queryClient.ensureQueryData(universeQuery),
       queryClient.ensureQueryData(holdingsQuery),
+      queryClient.ensureQueryData(appSettingsQuery),
     ]),
   component: SettingsPage,
   pendingComponent: RoutePending,
@@ -29,6 +37,7 @@ export const Route = createFileRoute("/_authenticated/reglages")({
 function SettingsPage() {
   const { m } = useI18n();
   const { data: settings } = useSuspenseQuery(settingsQuery);
+  const { data: isAdmin } = useSuspenseQuery(isAdminQuery);
   const { user } = Route.useRouteContext();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -52,6 +61,7 @@ function SettingsPage() {
         }
       />
       <ControlCenter />
+      {isAdmin && <TemplateSetting />}
       <section className="mt-10">
         <h2 className="text-lg font-semibold">{m.settings.account}</h2>
         <p className="mt-1 text-sm break-all text-muted-foreground">{user.email}</p>

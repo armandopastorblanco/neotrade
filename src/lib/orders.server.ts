@@ -69,6 +69,32 @@ export async function confirmOrders(userId: string, movements: Movement[]): Prom
   for (const ticket of tickets) await settle(ticket, all, movements);
 }
 
+/** Confirms an order with the movement its owner just typed, without waiting for an import. */
+export async function executeTicket(
+  userId: string,
+  ticketId: string,
+  movementId: string,
+  movements: Movement[],
+) {
+  return linkMovements(userId, { ticketId, chosen: [movementId], declined: [] }, movements);
+}
+
+/** Whether an order still waits for this kind of movement. */
+export async function isWaitingFor(
+  userId: string,
+  ticketId: string,
+  movement: Pick<Movement, "kind" | "ticker" | "currency">,
+): Promise<boolean> {
+  const { tickets } = await loadWaiting(userId);
+  const ticket = tickets.find((t) => t.id === ticketId);
+  return (
+    ticket !== undefined &&
+    ticket.direction === movement.kind &&
+    ticket.ticker === movement.ticker &&
+    ticket.currency === movement.currency
+  );
+}
+
 /** Links what the owner chose, and remembers what they said is something else. */
 export async function linkMovements(
   userId: string,
@@ -100,26 +126,94 @@ export async function linkMovements(
   return { error: null };
 }
 
+/** Orders these movements execute, read before the movements change or go. */
+export async function ticketsOf(userId: string, movementIds: string[]): Promise<string[]> {
+  const tickets = new Set<string>();
+  for (let i = 0; i < movementIds.length; i += 100) {
+    const { data, error } = await supabaseAdmin
+      .from("order_executions")
+      .select("ticket_id")
+      .eq("user_id", userId)
+      .in("movement_id", movementIds.slice(i, i + 100));
+    if (error) throw error;
+    data.forEach((row) => tickets.add(row.ticket_id));
+  }
+  return [...tickets];
+}
+
+/**
+ * Works out again what executed these orders, after one of their movements was changed, removed or
+ * replaced by its imported line. An order left without any waits again.
+ */
+export async function refreshExecutions(
+  userId: string,
+  ticketIds: string[],
+  movements: Movement[],
+): Promise<void> {
+  if (ticketIds.length === 0) return;
+  const [tickets, executions] = await Promise.all([
+    supabaseAdmin.from("order_tickets").select("*").eq("user_id", userId).in("id", ticketIds),
+    readExecutions(userId),
+  ]);
+  if (tickets.error) throw tickets.error;
+  const now = new Date().toISOString();
+  for (const ticket of tickets.data) {
+    const { executed, price, executedOn } = executionOf(ticket.id, executions, movements);
+    const complete = executed > 0 && isComplete(ticket.quantity, executed);
+    const wasComplete = ticket.status === "confirme";
+    if (wasComplete && !complete && ticket.sell_card_id) {
+      const { error } = await supabaseAdmin
+        .from("sell_cards")
+        .update({ answer: null, answered_kinds: [], updated_at: now })
+        .eq("id", ticket.sell_card_id)
+        .eq("user_id", userId);
+      if (error) throw error;
+    }
+    const { error } = await supabaseAdmin
+      .from("order_tickets")
+      .update({
+        status: complete ? "confirme" : executed > 0 ? "partiel" : "passe",
+        executed_quantity: executed,
+        executed_price: price,
+        executed_on: executedOn,
+        closed_at: complete ? (ticket.closed_at ?? now) : null,
+        updated_at: now,
+      })
+      .eq("id", ticket.id)
+      .eq("user_id", userId);
+    if (error) throw error;
+  }
+}
+
+/** What the movements linked to an order add up to. */
+function executionOf(
+  ticketId: string,
+  executions: { movement_id: string; ticket_id: string }[],
+  movements: Movement[],
+) {
+  const ids = new Set(executions.filter((e) => e.ticket_id === ticketId).map((e) => e.movement_id));
+  const trades = movements.filter((m) => m.id && ids.has(m.id));
+  const executed = trades.reduce((sum, m) => sum + (m.quantity ?? 0), 0);
+  const paid = trades.reduce((sum, m) => {
+    const price = m.price ?? (m.quantity ? Math.abs(m.amount ?? 0) / m.quantity : 0);
+    return sum + price * (m.quantity ?? 0);
+  }, 0);
+  const days = trades.flatMap((m) => m.occurred_at?.slice(0, 10) ?? []).sort();
+  return {
+    executed,
+    price: paid > 0 && executed > 0 ? paid / executed : null,
+    executedOn: days.at(-1) ?? null,
+  };
+}
+
 /** Brings an order, its opportunity and its position in line with the movements linked to it. */
 async function settle(
   ticket: Ticket,
   executions: { movement_id: string; ticket_id: string }[],
   movements: Movement[],
 ) {
-  const ids = new Set(
-    executions.filter((e) => e.ticket_id === ticket.id).map((e) => e.movement_id),
-  );
-  const trades = movements.filter((m) => m.id && ids.has(m.id));
-  const executed = trades.reduce((sum, m) => sum + (m.quantity ?? 0), 0);
+  const { executed, price, executedOn } = executionOf(ticket.id, executions, movements);
   if (executed <= ticket.executed_quantity) return;
-  const paid = trades.reduce((sum, m) => {
-    const price = m.price ?? (m.quantity ? Math.abs(m.amount ?? 0) / m.quantity : 0);
-    return sum + price * (m.quantity ?? 0);
-  }, 0);
-  const executedOn = trades.reduce((day, m) => {
-    const on = m.occurred_at?.slice(0, 10) ?? "";
-    return on > day ? on : day;
-  }, "");
   const now = new Date().toISOString();
 
   // Once only: a level the owner changes afterwards must not come back with the rest of the order.
@@ -138,7 +232,7 @@ async function settle(
     }
     const position = computeBook(movements).open.find((p) => titleKey(p) === titleKey(ticket));
     // Closed since, or closed and opened again: these levels were for another position.
-    if (position && position.openedOn <= executedOn) {
+    if (position && executedOn && position.openedOn <= executedOn) {
       const row = {
         user_id: ticket.user_id,
         ticker: ticket.ticker,
@@ -184,8 +278,8 @@ async function settle(
     .update({
       status: complete ? "confirme" : "partiel",
       executed_quantity: executed,
-      executed_price: paid > 0 ? paid / executed : null,
-      executed_on: executedOn || null,
+      executed_price: price,
+      executed_on: executedOn,
       ...(complete && { closed_at: now }),
       updated_at: now,
     })

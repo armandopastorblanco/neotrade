@@ -119,3 +119,18 @@
 - [x] Rédaction IA en français, anglais ou espagnol, sans modifier les chiffres
 - [x] Seuils RSI et extension dans Réglages → Ventes, historique privé et relance
 - [x] Actions vers les ordres et préremplissage du stop conseillé
+
+## Portefeuille ouvert à d'autres utilisateurs
+
+- [ ] Source de chaque mouvement (csv, sheet, manuel) et lien du Sheet par utilisateur, lien existant migré
+- [ ] Formats : export Revolut inchangé, modèle NeoTrade, association de colonnes et de types mémorisée
+- [ ] Aperçu avant import : lignes, erreurs, positions, mouvements manuels remplacés, questions en cas de doute
+- [ ] Dépôt d'un fichier CSV, connexion et remplacement du Google Sheet
+- [ ] Modèle CSV, modèle Google Sheet (adresse en réglage administrateur), guide en 3 étapes
+- [ ] Saisie manuelle : ajout, modification, suppression, contrôles
+- [ ] « Saisir l'exécution » sur un ticket passé chez Revolut
+- [ ] Historique des mouvements avec la source et son filtre
+- [ ] « Supprimer mon portefeuille »
+- [ ] Synchronisation du lundi pour chaque utilisateur avec un Sheet
+- [ ] Tests : modèle NeoTrade, association de colonnes, anti-doublon
+- [ ] Inscriptions ouvertes à tous, une fois l'import multi-utilisateur vérifié

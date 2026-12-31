@@ -42,6 +42,25 @@ export type Database = {
         }
         Relationships: []
       }
+      app_settings: {
+        Row: {
+          id: boolean
+          sheet_template_url: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: boolean
+          sheet_template_url?: string | null
+          updated_at?: string
+        }
+        Update: {
+          id?: boolean
+          sheet_template_url?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       fundamental_reports: {
         Row: {
           comments: Json | null
@@ -90,6 +109,28 @@ export type Database = {
           sector?: string | null
           source?: Json | null
           symbol?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      import_mappings: {
+        Row: {
+          headers: string
+          mapping: NonNullable<Json>
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          headers: string
+          mapping: NonNullable<Json>
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          headers?: string
+          mapping?: NonNullable<Json>
+          updated_at?: string
           user_id?: string
         }
         Relationships: []
@@ -409,15 +450,18 @@ export type Database = {
           amount: number | null
           created_at: string
           currency: string | null
+          fees: number | null
           fingerprint: string
           fx_rate: number | null
           id: string
           issues: string[]
           kind: string
+          note: string
           occurred_at: string | null
           price: number | null
           quantity: number | null
           raw: string
+          source: string
           ticker: string | null
           type: string
           user_id: string
@@ -427,15 +471,18 @@ export type Database = {
           amount?: number | null
           created_at?: string
           currency?: string | null
+          fees?: number | null
           fingerprint: string
           fx_rate?: number | null
           id?: string
           issues?: string[]
           kind: string
+          note?: string
           occurred_at?: string | null
           price?: number | null
           quantity?: number | null
           raw: string
+          source?: string
           ticker?: string | null
           type: string
           user_id?: string
@@ -444,15 +491,18 @@ export type Database = {
           amount?: number | null
           created_at?: string
           currency?: string | null
+          fees?: number | null
           fingerprint?: string
           fx_rate?: number | null
           id?: string
           issues?: string[]
           kind?: string
+          note?: string
           occurred_at?: string | null
           price?: number | null
           quantity?: number | null
           raw?: string
+          source?: string
           ticker?: string | null
           type?: string
           user_id?: string
@@ -511,6 +561,28 @@ export type Database = {
         }
         Relationships: []
       }
+      portfolio_sheets: {
+        Row: {
+          connected_at: string
+          sheet_id: string
+          tab_id: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          connected_at?: string
+          sheet_id: string
+          tab_id?: string | null
+          user_id?: string
+        }
+        Update: {
+          connected_at?: string
+          sheet_id?: string
+          tab_id?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       portfolio_snapshots: {
         Row: {
           net_deposits_eur: number
@@ -544,11 +616,13 @@ export type Database = {
           analysis: Json | null
           analysis_at: string | null
           attempted_at: string
+          csv_imported_at: string | null
           error: string | null
           error_detail: string | null
           report: Json | null
           sales_checked_at: string | null
           sales_unread: string[]
+          sheet_synced_at: string | null
           synced_at: string | null
           total_eur: number | null
           usd_closes: NonNullable<Json>
@@ -561,11 +635,13 @@ export type Database = {
           analysis?: Json | null
           analysis_at?: string | null
           attempted_at?: string
+          csv_imported_at?: string | null
           error?: string | null
           error_detail?: string | null
           report?: Json | null
           sales_checked_at?: string | null
           sales_unread?: string[]
+          sheet_synced_at?: string | null
           synced_at?: string | null
           total_eur?: number | null
           usd_closes?: NonNullable<Json>
@@ -577,11 +653,13 @@ export type Database = {
           analysis?: Json | null
           analysis_at?: string | null
           attempted_at?: string
+          csv_imported_at?: string | null
           error?: string | null
           error_detail?: string | null
           report?: Json | null
           sales_checked_at?: string | null
           sales_unread?: string[]
+          sheet_synced_at?: string | null
           synced_at?: string | null
           total_eur?: number | null
           usd_closes?: NonNullable<Json>
@@ -1100,6 +1178,8 @@ export type Database = {
           closes: NonNullable<Json>
           created_at: string
           currency: string
+          imported_name: string | null
+          isin: string | null
           last_price: number | null
           name: string | null
           priced_at: string | null
@@ -1114,6 +1194,8 @@ export type Database = {
           closes?: NonNullable<Json>
           created_at?: string
           currency: string
+          imported_name?: string | null
+          isin?: string | null
           last_price?: number | null
           name?: string | null
           priced_at?: string | null
@@ -1127,6 +1209,8 @@ export type Database = {
           closes?: NonNullable<Json>
           created_at?: string
           currency?: string
+          imported_name?: string | null
+          isin?: string | null
           last_price?: number | null
           name?: string | null
           priced_at?: string | null
@@ -1297,6 +1381,7 @@ export type Database = {
       }
     }
     Functions: {
+      delete_portfolio: { Args: { _user_id: string }; Returns: undefined }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

@@ -14,9 +14,10 @@ export type Kind =
 
 /**
  * Why a movement needs a look. "type" and "valeur" keep it out of every calculation; "taux" and
- * "quantite" only say that one of its numbers is not the one in the file.
+ * "quantite" only say that one of its numbers is not the one in the file, and "ecart" that
+ * quantity x price is far from the amount.
  */
-export type Issue = "type" | "valeur" | "taux" | "quantite";
+export type Issue = "type" | "valeur" | "taux" | "quantite" | "ecart";
 
 export interface ParsedMovement {
   /** Null when the date cannot be read. */
@@ -77,13 +78,20 @@ const KINDS: Record<string, Kind> = {
   "STOCK SPLIT": "division",
 };
 const INTERNAL_TRANSFER = "TRANSFER FROM REVOLUT TRADING LTD TO REVOLUT SECURITIES EUROPE UAB";
-const NEEDS_TICKER = new Set<Kind>(["achat", "vente", "dividende", "impot", "capital", "division"]);
-const CURRENCIES = new Set(["EUR", "USD"]);
+export const NEEDS_TICKER: ReadonlySet<Kind> = new Set<Kind>([
+  "achat",
+  "vente",
+  "dividende",
+  "impot",
+  "capital",
+  "division",
+]);
+export const CURRENCIES = new Set(["EUR", "USD"]);
 /** Largest gap between quantity x price and the amount before the quantity is worked out again. */
-const MAX_GAP = 0.05;
+export const MAX_GAP = 0.05;
 
-/** Rows of a CSV file. Quotes protect commas, line breaks and doubled quotes. */
-export function readCsv(text: string): string[][] {
+/** Rows of a CSV file. Quotes protect separators, line breaks and doubled quotes. */
+export function readCsv(text: string, separator = ","): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -98,7 +106,7 @@ export function readCsv(text: string): string[][] {
         i += 1;
       } else quoted = false;
     } else if (char === '"') quoted = true;
-    else if (char === ",") {
+    else if (char === separator) {
       row.push(cell);
       cell = "";
     } else if (char === "\n") {
@@ -109,6 +117,22 @@ export function readCsv(text: string): string[][] {
   }
   if (cell || row.length > 0) rows.push([...row, cell]);
   return rows;
+}
+
+export interface Table {
+  separator: string;
+  header: string[];
+  rows: string[][];
+}
+
+/** Reads a file whose separator is the comma, the semicolon or the tab its first line uses most. */
+export function readTable(text: string): Table {
+  const firstLine = text.replace(/^\uFEFF/, "").split(/\r?\n/, 1)[0] ?? "";
+  const bare = firstLine.replace(/"[^"]*"/g, "");
+  const count = (separator: string) => bare.split(separator).length;
+  const [separator = ","] = [",", ";", "\t"].sort((a, b) => count(b) - count(a));
+  const [header = [], ...rows] = readCsv(text, separator);
+  return { separator, header: header.map((name) => name.trim()), rows };
 }
 
 /** "1,200.00000000" is 1200: the comma only separates thousands in this file. */
@@ -224,19 +248,19 @@ function identity(cells: Record<Column, string>): string {
   ].join("|");
 }
 
-/** Reads the whole sheet. Every line is either a movement or counted in the report. */
-export function parseMovements(csv: string): {
-  movements: (ParsedMovement & { identity: string })[];
+/** Reads a whole Revolut export. Every line is either a movement or counted in the report. */
+export function parseMovements(source: string | Table): {
+  movements: (ParsedMovement & { identity: string; line: number })[];
   report: ParseReport;
 } {
-  const [header = [], ...rows] = readCsv(csv);
+  const { header, rows } = typeof source === "string" ? readTable(source) : source;
   const index = new Map(header.map((name, i) => [name.trim().toLowerCase(), i]));
   const missing = COLUMNS.filter((c) => !index.has(c.toLowerCase()));
   if (missing.length > 0) throw new MissingColumns([...missing]);
 
   const report: ParseReport = { lines: rows.length, blank: 0, duplicates: 0, transfers: 0 };
-  const groups = new Map<string, Record<Column, string>[]>();
-  for (const row of rows) {
+  const groups = new Map<string, { line: number; copies: Record<Column, string>[] }>();
+  for (const [i, row] of rows.entries()) {
     const cells = Object.fromEntries(
       COLUMNS.map((c) => [c, row[index.get(c.toLowerCase()) ?? -1] ?? ""]),
     ) as Record<Column, string>;
@@ -245,20 +269,20 @@ export function parseMovements(csv: string): {
       continue;
     }
     const key = identity(cells);
-    const copies = groups.get(key);
-    if (copies) {
-      copies.push(cells);
+    const group = groups.get(key);
+    if (group) {
+      group.copies.push(cells);
       report.duplicates += 1;
-    } else groups.set(key, [cells]);
+    } else groups.set(key, { line: i + 2, copies: [cells] });
   }
 
-  const movements = [...groups].flatMap(([key, copies]) => {
+  const movements = [...groups].flatMap(([key, { line, copies }]) => {
     const cells = bestCells(copies);
     if (cells.Type.trim().toUpperCase() === INTERNAL_TRANSFER) {
       report.transfers += 1;
       return [];
     }
-    return [{ ...readMovement(cells), identity: key }];
+    return [{ ...readMovement(cells), identity: key, line }];
   });
   movements.sort((a, b) => (a.occurred_at ?? "").localeCompare(b.occurred_at ?? ""));
   return { movements, report };

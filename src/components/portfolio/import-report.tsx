@@ -50,6 +50,9 @@ export function ImportReport({
               </li>
             ))}
           </ul>
+          {report.errors > 0 && (
+            <p className="mt-3 text-sm text-loss">{m.importer.sheetErrors(report.errors)}</p>
+          )}
           {report.gone > 0 && <p className="mt-3 text-sm">{r.gone(report.gone)}</p>}
         </section>
       )}

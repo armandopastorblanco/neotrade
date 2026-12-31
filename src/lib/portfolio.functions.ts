@@ -9,20 +9,13 @@ import type { PortfolioAnalysis, SheetFailure } from "@/lib/portfolio/report";
 import type { Sector } from "@/lib/sectors";
 import type { Listing } from "@/lib/yahoo.server";
 
-/** Reads the sheet now. Only the administrator's portfolio is in it. */
+/** Reads the caller's own sheet now. */
 export const syncNow = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(
-    async ({
-      context: { supabase, userId },
-    }): Promise<{ error: SheetFailure | "owner" | null }> => {
-      const { data, error } = await supabase.rpc("has_role", { _user_id: userId, _role: "admin" });
-      if (error) throw error;
-      if (!data) return { error: "owner" };
-      const { syncPortfolio } = await import("@/lib/portfolio/sync.server");
-      return syncPortfolio(userId);
-    },
-  );
+  .handler(async ({ context: { userId } }): Promise<{ error: SheetFailure | null }> => {
+    const { syncPortfolio } = await import("@/lib/portfolio/import.server");
+    return syncPortfolio(userId);
+  });
 
 export type PricedListing = Listing & {
   price: number;
@@ -84,12 +77,19 @@ export const saveAssociation = createServerFn({ method: "POST" })
     async ({
       data: { symbol, ...title },
       context: { userId },
-    }): Promise<{ error: "unknown" | "currency" | "price" | "unavailable" | null }> => {
+    }): Promise<{
+      error: "unknown" | "currency" | "price" | "unavailable" | null;
+      /** Typed movements that may repeat several imported lines. */
+      held?: number;
+    }> => {
       const { associate } = await import("@/lib/portfolio/sync.server");
+      const { joinManual } = await import("@/lib/portfolio/import.server");
       const { YahooUnavailable } = await import("@/lib/yahoo.server");
       try {
         // Writes only the caller's own row, which must exist.
-        return await associate(userId, title, symbol);
+        const result = await associate(userId, title, symbol);
+        if (result.error) return result;
+        return { error: null, ...(await joinManual(userId, title)) };
       } catch (error) {
         if (error instanceof YahooUnavailable) return { error: "unavailable" };
         throw error;

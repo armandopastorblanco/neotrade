@@ -1,7 +1,9 @@
 import type { Criterion, NotRated, ReportFailure } from "@/lib/fundamentals";
 import type { Channel, Profile } from "@/lib/preferences";
 import type { OrderStatus, OrderType } from "@/lib/orders";
-import type { SheetFailure } from "@/lib/portfolio/report";
+import type { Field, LineReason } from "@/lib/portfolio/model";
+import type { Kind } from "@/lib/portfolio/parse";
+import type { SheetFailure, Source } from "@/lib/portfolio/report";
 import type { SaleCategory, SaleKind } from "@/lib/sales";
 import type { ChartLineKind, ChartPeriod } from "@/lib/scan/chart";
 import type { Blocked, CheckState, Checks, PriceProblem } from "@/lib/scan/recommendation";
@@ -250,10 +252,10 @@ export const fr = {
     profitFactorNote: "Total des gains réalisés ÷ total des pertes réalisées en valeur absolue.",
     noRealizedLoss: "Aucune vente perdante : ratio infini.",
     sheetHelp:
-      "Vos ventes et positions ouvertes du Google Sheet apparaissent ici en lecture seule. Les résultats des ventes utilisent le prix de revient moyen pondéré, frais inclus. Les statistiques sont en EUR ; les ventes en USD sont converties au taux de leur date.",
-    sheetSource: "Google Sheet · Revolut · Lecture seule",
+      "Vos ventes et positions ouvertes du Portefeuille apparaissent ici en lecture seule. Les résultats des ventes utilisent le prix de revient moyen pondéré, frais inclus. Les statistiques sont en EUR ; les ventes en USD sont converties au taux de leur date.",
+    sheetSource: "Portefeuille · Lecture seule",
     averageCost: "Prix de revient moyen",
-    noNotes: "Raison, émotion et stop non renseignés dans le Sheet.",
+    noNotes: "Raison, émotion et stop non renseignés.",
     realizedDrawdown:
       "Baisse maximale du résultat réalisé cumulé, hors valeur des positions et dépôts.",
     lastSync: (date: string) => `Dernière synchronisation : ${date}.`,
@@ -943,7 +945,13 @@ export const fr = {
     again: "Relancer",
     closeOn: (date: string) => `Clôture du ${date}`,
     settingsVersion: (version: number) => `Réglages version ${version}`,
-    verdict: { vendre: "Vendre", alleger: "Alléger", renforcer: "Renforcer", conserver: "Conserver", surveiller: "Surveiller" },
+    verdict: {
+      vendre: "Vendre",
+      alleger: "Alléger",
+      renforcer: "Renforcer",
+      conserver: "Conserver",
+      surveiller: "Surveiller",
+    },
     reason: {
       stop: "Clôture sous le stop effectif.",
       trendDown: "Clôture et MM50 sous la MM200.",
@@ -956,20 +964,324 @@ export const fr = {
       none: "Aucune règle de décision ne s'applique.",
     },
     tabs: { synthese: "Synthèse", indicateurs: "Indicateurs", historique: "Historique" },
-    parts: { situation: "Situation et tendance", levels: "Niveaux et risque", performance: "Performance relative", strength: "Force de la tendance", watch: "À surveiller" },
-    aiUnavailable: "Les chiffres et le verdict sont enregistrés, mais la rédaction IA n'a pas abouti. Vous pouvez relancer.",
+    parts: {
+      situation: "Situation et tendance",
+      levels: "Niveaux et risque",
+      performance: "Performance relative",
+      strength: "Force de la tendance",
+      watch: "À surveiller",
+    },
+    aiUnavailable:
+      "Les chiffres et le verdict sont enregistrés, mais la rédaction IA n'a pas abouti. Vous pouvez relancer.",
     applyStop: "Préremplir le stop",
-    groups: { trend: "Tendance", performance: "Performance", levels: "Niveaux et volatilité", position: "Votre position" },
+    groups: {
+      trend: "Tendance",
+      performance: "Performance",
+      levels: "Niveaux et volatilité",
+      position: "Votre position",
+    },
     indicators: {
-      close: "Dernière clôture", mm50: "MM50", mm200: "MM200", shortGap: "Écart à la MM50", longGap: "Écart à la MM200", longSlope: "Pente de la MM200 (20 séances)", rsi: "RSI 14",
-      performance: "Performance", relative: "Performance relative", high52: "Plus haut 52 semaines", low52: "Plus bas 52 semaines", support20: "Support 20 séances", support60: "Support 60 séances", resistance20: "Résistance 20 séances", resistance60: "Résistance 60 séances",
-      atr: "ATR 14", atrPercent: "ATR en % du cours", volume: "Volume du jour", volumeRatio: "Volume / moyenne 50 jours", cost: "Prix de revient", gain: "Plus-value latente", weight: "Poids dans le portefeuille", stop: "Stop effectif", stopKind: "Type de stop", stopDistance: "Distance du stop", target: "Objectif", sellSignals: "Signaux de vente actifs", buySignal: "Signal d'achat actif", earnings: "Prochains résultats",
+      close: "Dernière clôture",
+      mm50: "MM50",
+      mm200: "MM200",
+      shortGap: "Écart à la MM50",
+      longGap: "Écart à la MM200",
+      longSlope: "Pente de la MM200 (20 séances)",
+      rsi: "RSI 14",
+      performance: "Performance",
+      relative: "Performance relative",
+      high52: "Plus haut 52 semaines",
+      low52: "Plus bas 52 semaines",
+      support20: "Support 20 séances",
+      support60: "Support 60 séances",
+      resistance20: "Résistance 20 séances",
+      resistance60: "Résistance 60 séances",
+      atr: "ATR 14",
+      atrPercent: "ATR en % du cours",
+      volume: "Volume du jour",
+      volumeRatio: "Volume / moyenne 50 jours",
+      cost: "Prix de revient",
+      gain: "Plus-value latente",
+      weight: "Poids dans le portefeuille",
+      stop: "Stop effectif",
+      stopKind: "Type de stop",
+      stopDistance: "Distance du stop",
+      target: "Objectif",
+      sellSignals: "Signaux de vente actifs",
+      buySignal: "Signal d'achat actif",
+      earnings: "Prochains résultats",
     },
     periods: { "1": "1 mois", "3": "3 mois", "6": "6 mois", "12": "1 an" },
     stopKinds: { trailing: "Stop suiveur", manualStop: "Stop manuel" },
     noSellSignals: "Aucun signal de vente actif.",
     historyEmpty: "Aucune analyse enregistrée pour ce titre.",
     notAvailable: "Non disponible",
+  },
+  importer: {
+    guide: "Importer en 3 étapes",
+    steps: [
+      {
+        title: "Préparez vos mouvements",
+        text: "Exportez-les depuis Revolut, ou recopiez-les dans le modèle NeoTrade. Le montant est le total de l'opération, frais compris. Devises acceptées : EUR et USD.",
+      },
+      {
+        title: "Déposez le fichier ou collez le lien",
+        text: "Un fichier CSV est lu une fois puis oublié. Un Google Sheet partagé en lecture par lien est relu chaque lundi à 7h.",
+      },
+      {
+        title: "Vérifiez l'aperçu, puis confirmez",
+        text: "Rien n'est enregistré avant votre accord. Au prochain import, seules les nouvelles lignes s'ajoutent.",
+      },
+    ],
+    privacy:
+      "Un Sheet partagé par lien est lisible par toute personne qui a ce lien. Retirez votre nom, votre IBAN et votre numéro de compte avant de le partager.",
+    downloadModel: "Télécharger le modèle CSV",
+    copyModel: "Copier le modèle Google Sheet",
+    csv: "Fichier CSV",
+    csvText: "5 Mo au maximum. Le fichier n'est pas conservé.",
+    drop: "Déposez votre fichier ici",
+    choose: "Choisir un fichier",
+    lastFile: (date: string) => `Dernier import le ${date}.`,
+    dropAgain: "Déposer un nouveau fichier",
+    dropAgainHint: "Pour ajouter vos derniers mouvements, déposez un fichier plus récent.",
+    sheet: "Google Sheet",
+    sheetText: "Partagez-le avec « Tous les utilisateurs disposant du lien, lecteur ».",
+    link: "Lien du Google Sheet",
+    readLink: "Lire le Sheet",
+    connected: "Sheet connecté",
+    connectedText: (date: string) =>
+      `Depuis le ${date}. Son adresse reste sur le serveur et ne s'affiche plus.`,
+    replace: "Remplacer",
+    replaceText: "Les mouvements déjà importés restent dans votre portefeuille.",
+    reading: "Lecture du fichier…",
+    failed: "La lecture n'a pas abouti. Réessayez dans un instant.",
+    fileFailures: {
+      columns: "Une colonne manque dans le fichier.",
+      empty: "Le fichier ne contient aucun mouvement.",
+    } as Partial<Record<SheetFailure, string>>,
+    mapping: {
+      title: "Reliez vos colonnes",
+      text: "Ce format n'est pas connu. Indiquez à quoi correspondent vos colonnes : NeoTrade s'en souviendra pour vos prochains imports.",
+      fields: {
+        date: "Date",
+        type: "Type de mouvement",
+        symbole: "Symbole",
+        nom: "Nom du titre",
+        isin: "ISIN",
+        quantite: "Quantité",
+        prix: "Prix unitaire",
+        montant: "Montant, frais compris",
+        devise: "Devise",
+        frais: "Frais",
+        taux: "Taux de change vers EUR",
+      } as Record<Field, string>,
+      none: "Aucune colonne",
+      always: (currency: string) => `Toujours ${currency}`,
+      example: (value: string) => `Exemple : ${value}`,
+      types: "Reliez vos types de mouvement",
+      typesText: "Choisissez l'équivalent de chaque libellé de votre fichier.",
+      ignore: "Ignorer ces lignes",
+      chooseType: "Choisir",
+      typeFor: (label: string) => `Type de « ${label} »`,
+      noType: "Choisissez d'abord la colonne du type de mouvement.",
+      tooMany: "Cette colonne contient trop de libellés différents pour être le type.",
+      missing:
+        "Il faut au moins la date, le type, la devise, et le montant ou la quantité et le prix.",
+      missingTypes: (n: number) =>
+        n > 1 ? `${n} libellés restent à relier.` : "1 libellé reste à relier.",
+      next: "Voir l'aperçu",
+      saved: "Votre correspondance de colonnes enregistrée a été utilisée.",
+      change: "Modifier la correspondance",
+    },
+    preview: {
+      title: "Aperçu de l'import",
+      text: "Rien n'est encore enregistré.",
+      formats: {
+        revolut: "Export Revolut",
+        neotrade: "Modèle NeoTrade",
+        autre: "Vos colonnes reliées",
+      },
+      lines: "Lignes lues",
+      fresh: "À ajouter",
+      known: "Déjà connues",
+      errors: "En erreur",
+      replaced: (n: number) =>
+        n > 1
+          ? `${n} mouvements saisis à la main seront remplacés par leur ligne importée. Leur note et leur ticket sont conservés.`
+          : "1 mouvement saisi à la main sera remplacé par sa ligne importée. Sa note et son ticket sont conservés.",
+      duplicates: (n: number) =>
+        n > 1
+          ? `${n} lignes identiques à une autre sont écartées.`
+          : "1 ligne identique à une autre est écartée.",
+      ignored: (n: number) =>
+        n > 1 ? `${n} lignes sont ignorées par leur type.` : "1 ligne est ignorée par son type.",
+      warnings: (n: number) =>
+        n > 1
+          ? `${n} lignes seront comptées mais restent à vérifier : taux, quantité ou montant douteux.`
+          : "1 ligne sera comptée mais reste à vérifier : taux, quantité ou montant douteux.",
+      twins: (n: number) =>
+        n > 1
+          ? `${n} lignes ressemblent à des mouvements déjà importés d'un autre fichier, le même jour. Vérifiez qu'elles ne sont pas en double.`
+          : "1 ligne ressemble à un mouvement déjà importé d'un autre fichier, le même jour. Vérifiez qu'elle n'est pas en double.",
+      negative: (names: string) =>
+        `Plus de titres vendus qu'achetés : ${names}. Un achat manque sans doute.`,
+      deposits:
+        "Vos espèces estimées passent sous zéro : ajoutez vos dépôts, sinon la valeur du portefeuille sera faussée.",
+      errorList: "Lignes en erreur",
+      errorsKept: "Elles iront dans « À vérifier » et ne seront pas comptées.",
+      errorsLeft: "Elles ne seront pas importées. Corrigez-les, puis déposez le fichier à nouveau.",
+      line: (n: number) => `Ligne ${n}`,
+      more: (n: number) => (n > 1 ? `et ${n} autres` : "et 1 autre"),
+      reasons: {
+        date: "date illisible",
+        futur: "date à venir",
+        type: "type inconnu",
+        titre: "symbole manquant",
+        quantite: "quantité manquante ou illisible",
+        montant: "montant manquant ou illisible",
+        devise: "devise autre que EUR ou USD",
+        valeur: "valeur illisible",
+      } as Record<LineReason, string>,
+      questions: "À vous de trancher",
+      questionsText:
+        "Ces lignes peuvent correspondre à un mouvement que vous avez saisi. Est-ce le même ?",
+      other: "Non, c'est un autre mouvement",
+      positions: "Positions obtenues",
+      noPosition: "Aucune position ouverte.",
+      before: (quantity: string) => `avant : ${quantity}`,
+      confirm: (n: number) =>
+        n > 1 ? `Importer ${n} mouvements` : n === 1 ? "Importer 1 mouvement" : "Terminer",
+      answerFirst: (n: number) =>
+        n > 1
+          ? `Répondez aux ${n} questions pour importer.`
+          : "Répondez à la question pour importer.",
+      importing: "Import en cours…",
+      importingText: "La lecture des cours peut prendre une minute.",
+      changed: "Le fichier ou le portefeuille a changé entre-temps. Voici le nouvel aperçu.",
+      done: (n: number) =>
+        n > 1
+          ? `${n} mouvements importés`
+          : n === 1
+            ? "1 mouvement importé"
+            : "Aucun nouveau mouvement",
+    },
+    held: (n: number) =>
+      n > 1
+        ? `${n} lignes du Google Sheet attendent votre réponse : elles peuvent correspondre à des mouvements saisis à la main.`
+        : "1 ligne du Google Sheet attend votre réponse : elle peut correspondre à un mouvement saisi à la main.",
+    answer: "Répondre",
+    sheetErrors: (n: number) =>
+      n > 1
+        ? `${n} lignes en erreur n'ont pas été importées.`
+        : "1 ligne en erreur n'a pas été importée.",
+    remove: {
+      title: "Supprimer mon portefeuille",
+      text: "Efface tous vos mouvements, importés et saisis, vos positions, vos associations et le lien de votre Sheet. Vos tickets d'ordre et votre Journal restent.",
+      confirmTitle: "Supprimer tout le portefeuille ?",
+      confirmText:
+        "Cette action est définitive : mouvements, positions, courbe, stops, objectifs, associations et lien du Google Sheet seront effacés.",
+      confirm: "Tout supprimer",
+      removing: "Suppression…",
+      done: "Portefeuille supprimé",
+      failed: "Le portefeuille n'a pas été supprimé. Réessayez.",
+    },
+    template: {
+      title: "Administration",
+      label: "Adresse de copie du modèle Google Sheet",
+      hint: "Visible par vous seul. Collez le lien de votre modèle : un bouton « Copier le modèle Google Sheet » apparaît alors pour tous dans l'onglet Import. Laissez vide pour le masquer.",
+      invalid:
+        "Collez l'adresse d'un Google Sheet, qui commence par https://docs.google.com/spreadsheets/d/.",
+      saved: "Adresse du modèle enregistrée",
+      cleared: "Bouton du modèle masqué",
+      failed: "L'adresse n'a pas été enregistrée. Réessayez.",
+    },
+  },
+  movement: {
+    addShort: "Mouvement",
+    add: "Ajouter un mouvement",
+    edit: "Modifier le mouvement",
+    editFor: (what: string) => `Modifier : ${what}`,
+    removeFor: (what: string) => `Supprimer : ${what}`,
+    execute: "Saisir l'exécution",
+    executeText: "Le ticket sera confirmé dès l'enregistrement.",
+    text: "Un import retrouvera ce mouvement et le remplacera, sans le compter deux fois.",
+    kinds: {
+      achat: "Achat",
+      vente: "Vente",
+      dividende: "Dividende",
+      impot: "Correction d'impôt",
+      depot: "Dépôt",
+      retrait: "Retrait",
+      frais: "Frais",
+      remboursement: "Frais remboursés",
+      division: "Division",
+      capital: "Remboursement de capital",
+      inconnu: "Type inconnu",
+    } as Record<Kind, string>,
+    date: "Date",
+    type: "Type",
+    title: "Titre",
+    searchTitle: "Nom ou symbole du titre",
+    yours: "Vos titres",
+    others: "Autres titres",
+    useCode: (code: string) => `Utiliser « ${code} » et l'associer plus tard`,
+    changeTitle: "Changer",
+    code: "Code chez votre courtier",
+    codeHint:
+      "Celui qui figure dans vos fichiers, par exemple le ticker Revolut. Sans fichier à importer, gardez cette valeur.",
+    quantity: "Quantité",
+    addedQuantity: "Actions reçues",
+    price: "Prix unitaire",
+    amount: "Montant total",
+    amountHint: { achat: "Frais compris.", autre: "Net de frais." },
+    computed: "Calculé. Vous pouvez le modifier.",
+    recompute: "Recalculer",
+    currency: "Devise",
+    fees: "Frais",
+    rate: "Taux de change vers EUR",
+    rateHint: "Euros pour 1 dollar, au taux du jour choisi.",
+    note: "Note",
+    optional: "Facultatif",
+    errors: {
+      date: "Indiquez une date.",
+      future: "La date ne peut pas être à venir.",
+      title: "Choisissez un titre.",
+      code: "Indiquez un code : lettres, chiffres, point ou tiret.",
+    },
+    warnings: "À vérifier",
+    warning: {
+      oversell: (held: string) => `Vous ne déteniez que ${held} actions à cette date.`,
+      gap: (expected: string) => `Quantité × prix donne ${expected}, à plus de 5 % du montant.`,
+      twin: "Un mouvement très proche existe déjà : même titre, même type, à un jour près.",
+      cash: "Vos espèces estimées passent sous zéro. Pensez à saisir vos dépôts.",
+    },
+    save: "Enregistrer",
+    saveExecution: "Enregistrer et confirmer le ticket",
+    saving: "Enregistrement…",
+    saved: "Mouvement enregistré",
+    executed: "Exécution enregistrée, ticket confirmé",
+    failed: "Le mouvement n'a pas été enregistré. Réessayez.",
+    failures: {
+      future: "La date ne peut pas être à venir.",
+      gone: "Ce mouvement ou ce ticket n'est plus disponible. Rechargez la page.",
+      taken: "Ce code désigne déjà un autre titre de votre portefeuille.",
+      unknown: "Aucun cours trouvé pour ce titre. Choisissez-en un autre.",
+      currency: "Ce titre n'est pas coté dans cette devise.",
+      price: "Ce prix est trop éloigné du cours du titre. Vérifiez le prix, la date ou le titre.",
+      unavailable: "Le fournisseur de cours n'a pas répondu. Réessayez.",
+    },
+    removeTitle: "Supprimer ce mouvement ?",
+    removeText:
+      "Positions, espèces et valeur seront recalculées. Un ticket confirmé par lui repassera en attente.",
+    removed: "Mouvement supprimé",
+    history: "Mouvements",
+    filter: "Source",
+    all: "Toutes",
+    sources: { csv: "CSV", sheet: "Google Sheet", manuel: "Manuel" } as Record<Source, string>,
+    none: "Aucun mouvement de cette source.",
+    more: (n: number) => `Afficher plus (${n})`,
+    at: (quantity: string, price: string) => `${quantity} à ${price}`,
+    shares: (quantity: string) => `${quantity} actions`,
   },
   portfolio: {
     total: "Valeur du portefeuille",
@@ -979,22 +1291,25 @@ export const fr = {
     sync: "Synchroniser maintenant",
     syncing: "Synchronisation…",
     lastSync: (date: string) => `Dernière synchronisation : ${date}`,
-    schedule: "Chaque lundi à 7h, heure de Paris.",
+    schedule: "Votre Google Sheet est relu chaque lundi à 7h, heure de Paris.",
     synced: "Portefeuille synchronisé",
     syncFailed: "La synchronisation n'a pas abouti. Réessayez dans un instant.",
-    emptyTitle: "Aucun mouvement importé",
+    emptyTitle: "Votre portefeuille est vide",
     emptyText:
-      "Lancez la première synchronisation pour importer vos mouvements Revolut. Le Google Sheet est seulement lu, jamais modifié. Comptez une minute environ.",
-    emptyReadOnly: "Seul le propriétaire du Google Sheet peut importer un portefeuille.",
+      "Importez un fichier CSV, connectez un Google Sheet ou saisissez vos mouvements un par un. Les trois peuvent se compléter.",
     failures: {
-      secret: "L'adresse du Google Sheet n'est pas enregistrée.",
+      secret: "Aucun Google Sheet n'est connecté.",
       access:
         "Google demande une connexion : le Sheet n'est plus partagé. Rétablissez le partage « Tous les utilisateurs disposant du lien, lecteur ».",
       columns: "Une colonne manque dans le Google Sheet.",
       empty: "Le Google Sheet ne contient aucun mouvement.",
       unavailable: "Google n'a pas répondu. Réessayez dans quelques minutes.",
-      owner: "Seul le propriétaire du Google Sheet peut le synchroniser.",
-    } as Record<SheetFailure | "owner", string>,
+      link: "Cette adresse n'est pas celle d'un Google Sheet. Copiez le lien donné par « Partager ».",
+      large: "Le fichier dépasse 5 Mo.",
+      text: "Ce fichier n'est pas un texte CSV. Dans votre tableur, enregistrez-le au format CSV.",
+      mapping:
+        "Les colonnes du Google Sheet ont changé. Dans l'onglet Import, remplacez-le pour relier ses colonnes à nouveau.",
+    } as Record<SheetFailure, string>,
     missingColumns: (names: string) => `Colonne absente : ${names}.`,
     kept: (date: string) => `Vos dernières données, du ${date}, restent affichées.`,
     associateNotice: (n: number) =>
@@ -1026,7 +1341,7 @@ export const fr = {
         jours: "90 derniers jours",
       },
       rebuilt:
-        "Un point par semaine. Les semaines antérieures à la première synchronisation sont calculées avec les cours de clôture de l'époque.",
+        "Un point par semaine. Les semaines antérieures au premier import sont calculées avec les cours de clôture de l'époque.",
       gaps: (n: number) =>
         n > 1
           ? `${n} semaines sont sans valeur : un titre détenu alors n'a pas de cours connu.`
@@ -1131,7 +1446,7 @@ export const fr = {
     associate: {
       title: "À associer",
       intro:
-        "Revolut donne à ces titres un code propre à chaque place. Choisissez le bon titre une seule fois : NeoTrade ne devine jamais.",
+        "Votre courtier donne à ces titres un code propre à chaque place. Choisissez le bon titre une seule fois : NeoTrade ne devine jamais.",
       done: "Tous les titres sont associés.",
       held: "Détenu",
       sold: "Clôturé, utile pour la courbe",
@@ -1144,10 +1459,11 @@ export const fr = {
       none: "Aucun titre coté dans cette devise. Essayez le nom de la société.",
       scanned: "Suivi par le scan",
       saved: (ticker: string, name: string) => `${ticker} associé à ${name}`,
+      doubt: "Des mouvements saisis à la main ressemblent à plusieurs lignes importées. Vérifiez-les dans l'onglet Historique.",
       saving: "Lecture des cours…",
       errors: {
         unknown: "Aucun cours trouvé pour ce titre. Choisissez-en un autre.",
-        currency: "Ce titre n'est pas coté dans la devise de Revolut.",
+        currency: "Ce titre n'est pas coté dans la devise de vos échanges.",
         price:
           "Le cours de ce titre ne correspond pas à vos échanges : c'est sans doute une obligation ou un certificat du même nom. Choisissez celui dont le cours est proche.",
         unavailable: "Le fournisseur de cours n'a pas répondu. Réessayez.",
@@ -1174,15 +1490,16 @@ export const fr = {
       issues: {
         type: "Type inconnu, non compté",
         valeur: "Valeur illisible, non comptée",
-        taux: "Taux à vérifier, dernier taux connu utilisé",
+        taux: "Taux à vérifier, un taux connu a été utilisé",
         quantite: "Quantité estimée",
+        ecart: "Quantité × prix éloigné du montant",
       } as Record<string, string>,
       titles: "Quantités par titre",
       bought: "Achetée",
       sold: "Vendue",
       split: "Division",
       remaining: "Restante",
-      negative: "Quantité négative : un achat manque dans le Sheet.",
+      negative: "Quantité négative : un achat manque.",
     },
   },
   auth: {

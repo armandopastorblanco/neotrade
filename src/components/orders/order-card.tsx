@@ -1,12 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { CircleHelp, Link2, Pencil, Trash2 } from "lucide-react";
+import { CheckCheck, CircleHelp, Link2, Pencil, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { DirectionTag } from "@/components/direction-tag";
 import { OrderDialog } from "@/components/orders/order-dialog";
 import { CheckRow } from "@/components/orders/order-form";
+import { MovementDialog } from "@/components/portfolio/movement-dialog";
 import { SyncButton } from "@/components/portfolio/sync-button";
 import { Button } from "@/components/ui/button";
 import {
@@ -67,6 +68,7 @@ export function OrderCard({
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [linking, setLinking] = useState(false);
+  const [executing, setExecuting] = useState(false);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ordersQuery.queryKey });
   const change = useMutation({
     mutationFn: (changes: Partial<OrderInput>) => updateOrder({ order: o, changes }),
@@ -212,6 +214,11 @@ export function OrderCard({
                 {t.placed}
               </Button>
             )}
+            {waiting && (
+              <Button size="sm" onClick={() => setExecuting(true)}>
+                <CheckCheck /> {m.movement.execute}
+              </Button>
+            )}
             {canEdit && (
               <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
                 <Pencil /> {t.edit}
@@ -266,6 +273,20 @@ export function OrderCard({
             ticker: o.ticker,
             direction: o.direction,
             ticket: o,
+          }}
+        />
+      )}
+      {waiting && (
+        <MovementDialog
+          open={executing}
+          onClose={() => setExecuting(false)}
+          start={{
+            ticketId: o.id,
+            kind: o.direction,
+            title: { ticker: o.ticker, currency: o.currency, name: o.name, symbol: o.symbol },
+            quantity: orderQuantity(o.quantity - o.executed_quantity, "marche"),
+            price: o.price,
+            currency: o.currency === "USD" ? "USD" : "EUR",
           }}
         />
       )}

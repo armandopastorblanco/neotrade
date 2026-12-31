@@ -4,7 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { OrderCard } from "@/components/orders/order-card";
 import { PageHeader } from "@/components/page-header";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/route-states";
-import { isAdminQuery, ordersQuery, portfolioQuery } from "@/lib/data";
+import { ordersQuery, portfolioQuery } from "@/lib/data";
 import { useI18n } from "@/lib/i18n";
 import { matchOrders } from "@/lib/order-match";
 import { isOpen, isWaiting } from "@/lib/orders";
@@ -16,7 +16,6 @@ export const Route = createFileRoute("/_authenticated/ordres")({
     Promise.all([
       queryClient.ensureQueryData(ordersQuery),
       queryClient.ensureQueryData(portfolioQuery),
-      queryClient.ensureQueryData(isAdminQuery),
     ]),
   component: OrdersPage,
   pendingComponent: RoutePending,
@@ -27,8 +26,8 @@ export const Route = createFileRoute("/_authenticated/ordres")({
 function OrdersPage() {
   const { m } = useI18n();
   const t = m.orders;
-  const [{ data: orders }, { data: portfolio }, { data: canSync }] = useSuspenseQueries({
-    queries: [ordersQuery, portfolioQuery, isAdminQuery],
+  const [{ data: orders }, { data: portfolio }] = useSuspenseQueries({
+    queries: [ordersQuery, portfolioQuery],
   });
   const used = new Set(orders.executions.map((e) => e.movement_id));
   const matches = matchOrders(orders.tickets.filter(isWaiting), portfolio.movements, used);
@@ -62,7 +61,7 @@ function OrdersPage() {
                       movements={portfolio.movements}
                       used={used}
                       syncedAt={portfolio.sync?.synced_at ?? null}
-                      canSync={canSync}
+                      canSync={portfolio.sheetConnectedAt !== null}
                     />
                   </li>
                 ))}

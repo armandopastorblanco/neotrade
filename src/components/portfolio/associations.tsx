@@ -90,6 +90,7 @@ export function Associations({
                       {isHeld(row) ? a.held : a.sold}
                     </span>
                   </p>
+                  {row.imported_name && <p className="truncate">{row.imported_name}</p>}
                   <p className="text-muted-foreground">{trade(row)}</p>
                 </div>
                 <Button
@@ -161,8 +162,10 @@ function Search({ row, onDone }: { row: TickerMapping; onDone: () => void }) {
   const queryClient = useQueryClient();
   const find = useServerFn(findListings);
   const save = useServerFn(saveAssociation);
-  const [text, setText] = useState(row.ticker);
-  const [query, setQuery] = useState(row.ticker);
+  // What the file says of the stock finds it better than the broker's code.
+  const start = row.isin ?? row.imported_name?.slice(0, 60) ?? row.ticker;
+  const [text, setText] = useState(start);
+  const [query, setQuery] = useState(start);
   useEffect(() => {
     const timer = setTimeout(() => setQuery(text.trim()), TYPING_PAUSE_MS);
     return () => clearTimeout(timer);
@@ -179,10 +182,12 @@ function Search({ row, onDone }: { row: TickerMapping; onDone: () => void }) {
   const choice = useMutation({
     mutationFn: ({ symbol }: { symbol: string; name: string }) =>
       save({ data: { ticker: row.ticker, currency, symbol } }),
-    onSuccess: async ({ error }, { name }) => {
+    onSuccess: async ({ error, held }, { name }) => {
       if (error) return;
       await refreshPortfolio(queryClient);
-      toast.success(getMessages().portfolio.associate.saved(row.ticker, name));
+      const texts = getMessages().portfolio.associate;
+      toast.success(texts.saved(row.ticker, name));
+      if (held) toast.warning(texts.doubt);
       onDone();
     },
   });

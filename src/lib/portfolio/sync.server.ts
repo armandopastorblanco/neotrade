@@ -5,9 +5,10 @@ import type { Json, Tables } from "@/integrations/supabase/types";
 import { readExchangeRate } from "@/lib/exchange-rate";
 import { finnhub } from "@/lib/finnhub.server";
 import { parisNow } from "@/lib/format";
-import { confirmOrders } from "@/lib/orders.server";
 import {
   computeBook,
+  countable,
+  isSameHolding,
   mondayOf,
   pastWeeks,
   pricesFit,
@@ -19,9 +20,6 @@ import {
   type Title,
   type Valuation,
 } from "@/lib/portfolio/compute";
-import { MissingColumns, parseMovements } from "@/lib/portfolio/parse";
-import type { SheetFailure, SyncReport } from "@/lib/portfolio/report";
-import { downloadSheet, SheetError } from "@/lib/portfolio/sheet.server";
 import { sectorOf } from "@/lib/sectors";
 import { readHistory, readProfile, type PriceHistory } from "@/lib/yahoo.server";
 
@@ -31,11 +29,6 @@ const PAGE = 1000;
 const CHUNK = 500;
 /** Price readings at the same time. */
 const PARALLEL = 6;
-
-async function sha256(text: string): Promise<string> {
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 async function inGroups<T>(items: T[], work: (item: T) => Promise<void>) {
   for (let i = 0; i < items.length; i += PARALLEL)
@@ -47,7 +40,9 @@ export async function loadMovements(userId: string): Promise<(Movement & { id: s
   for (;;) {
     const { data, error } = await supabaseAdmin
       .from("portfolio_movements")
-      .select("id, occurred_at, ticker, kind, quantity, price, amount, currency, fx_rate, issues")
+      .select(
+        "id, occurred_at, ticker, kind, quantity, price, amount, currency, fx_rate, issues, source",
+      )
       .eq("user_id", userId)
       .order("occurred_at")
       .order("id")
@@ -58,7 +53,7 @@ export async function loadMovements(userId: string): Promise<(Movement & { id: s
   }
 }
 
-async function loadMappings(userId: string): Promise<Mapping[]> {
+export async function loadMappings(userId: string): Promise<Mapping[]> {
   const { data, error } = await supabaseAdmin
     .from("ticker_mapping")
     .select("*")
@@ -68,79 +63,6 @@ async function loadMappings(userId: string): Promise<Mapping[]> {
     .limit(PAGE);
   if (error) throw error;
   return data;
-}
-
-async function knownFingerprints(userId: string): Promise<Set<string>> {
-  const known = new Set<string>();
-  for (;;) {
-    const { data, error } = await supabaseAdmin
-      .from("portfolio_movements")
-      .select("fingerprint")
-      .eq("user_id", userId)
-      .order("fingerprint")
-      .range(known.size, known.size + PAGE - 1);
-    if (error) throw error;
-    if (data.length === 0) return known;
-    data.forEach((row) => known.add(row.fingerprint));
-  }
-}
-
-/** Adds the lines that are not known yet, and never changes or removes one. */
-async function importSheet(userId: string): Promise<SyncReport> {
-  const csv = await downloadSheet();
-  let parsed: ReturnType<typeof parseMovements>;
-  try {
-    parsed = parseMovements(csv);
-  } catch (error) {
-    if (error instanceof MissingColumns) throw new SheetError("columns", error.columns.join(", "));
-    throw error;
-  }
-  const { movements, report } = parsed;
-  if (movements.length === 0) throw new SheetError("empty");
-
-  const known = await knownFingerprints(userId);
-  const rows = await Promise.all(
-    movements.map(async ({ identity, ...m }) => ({
-      ...m,
-      user_id: userId,
-      fingerprint: await sha256(identity),
-    })),
-  );
-  const fresh = rows.filter((row) => !known.has(row.fingerprint));
-  for (let i = 0; i < fresh.length; i += CHUNK) {
-    const { error } = await supabaseAdmin
-      .from("portfolio_movements")
-      .upsert(fresh.slice(i, i + CHUNK), {
-        onConflict: "user_id,fingerprint",
-        ignoreDuplicates: true,
-      });
-    if (error) throw error;
-  }
-
-  const titles = new Map<string, Title>();
-  for (const { ticker, currency } of movements)
-    if (ticker && (currency === "USD" || currency === "EUR"))
-      titles.set(titleKey({ ticker, currency }), { ticker, currency });
-  if (titles.size > 0) {
-    const { error } = await supabaseAdmin.from("ticker_mapping").upsert(
-      [...titles.values()].map((t) => ({
-        ...t,
-        user_id: userId,
-        // A dollar ticker is the American symbol itself. The owner chooses all the others.
-        symbol: t.currency === "USD" ? t.ticker : null,
-      })),
-      { onConflict: "user_id,ticker,currency", ignoreDuplicates: true },
-    );
-    if (error) throw error;
-  }
-
-  const inSheet = new Set(rows.map((row) => row.fingerprint));
-  return {
-    ...report,
-    imported: fresh.length,
-    known: rows.length - fresh.length,
-    gone: [...known].filter((f) => !inSheet.has(f)).length,
-  };
 }
 
 const finnhubQuote = z.object({ c: z.number(), t: z.number() });
@@ -155,13 +77,39 @@ async function americanPrice(symbol: string): Promise<{ price: number; pricedAt:
   }
 }
 
+/** A little before the first movement, so that its first week has a close. */
+const startOf = (movements: Movement[]) => {
+  const [first] = countable(movements);
+  return new Date(
+    Date.parse(first?.at ?? new Date().toISOString()) - 14 * 86_400_000,
+  ).toISOString();
+};
+
 /** Reads the latest prices, and once for all the history of the stocks sold long ago. */
-async function refreshPrices(userId: string, since: string, movements: Movement[]) {
+export async function refreshPrices(
+  userId: string,
+  movements: Movement[],
+  /** After a movement typed by hand, the other prices can wait for the next sync. */
+  { onlyMissing = false } = {},
+) {
+  const since = startOf(movements);
   const open = new Set(computeBook(movements).open.map(titleKey));
+  const traded = new Map<string, string>();
+  for (const { ticker, currency, at } of countable(movements))
+    if (ticker && currency && !traded.has(titleKey({ ticker, currency })))
+      traded.set(titleKey({ ticker, currency }), at.slice(0, 10));
   const mappings = await loadMappings(userId);
-  const wanted = mappings.filter(
-    (row) => row.symbol && (open.has(titleKey(row)) || (row.closes as unknown[]).length === 0),
-  );
+  const wanted = mappings.filter((row) => {
+    if (!row.symbol) return false;
+    const first = (row.closes as Closes)[0]?.[0];
+    const bought = traded.get(titleKey(row));
+    // An older file can bring purchases from before the closes already kept.
+    const isShort =
+      first === undefined ||
+      (bought !== undefined && Date.parse(first) - Date.parse(bought) > 7 * 86_400_000);
+    if (onlyMissing) return open.has(titleKey(row)) && (row.last_price === null || isShort);
+    return open.has(titleKey(row)) || isShort;
+  });
   await inGroups(wanted, async (row) => {
     const symbol = row.symbol ?? "";
     const [history, profile] = await Promise.all([
@@ -233,19 +181,75 @@ export async function loadValuation(userId: string) {
   return { book, valuation: valueBook(book, valuer(mappings), usdRate), usdRate, mappings };
 }
 
+/**
+ * The stop and the target of a position are kept with its first day. When an older purchase or a
+ * corrected date moves that day, they move with it.
+ */
+async function moveOpenings(userId: string, book: Book) {
+  const { data, error } = await supabaseAdmin
+    .from("portfolio_positions")
+    .select("ticker, currency, opened_on")
+    .eq("user_id", userId)
+    .limit(PAGE);
+  if (error) throw error;
+  for (const old of data) {
+    const now = book.open.find((p) => titleKey(p) === titleKey(old));
+    if (!now || now.openedOn === old.opened_on || !isSameHolding(book, old, old.opened_on))
+      continue;
+    const tables = [
+      "position_stops",
+      "position_targets",
+      "sell_cards",
+      "technical_analyses",
+    ] as const;
+    for (const table of tables) {
+      const moved = await supabaseAdmin
+        .from(table)
+        .update({ opened_on: now.openedOn })
+        .eq("user_id", userId)
+        .eq("ticker", old.ticker)
+        .eq("currency", old.currency)
+        .eq("opened_on", old.opened_on);
+      if (moved.error) throw moved.error;
+    }
+  }
+}
+
+/** Without a movement left, nothing computed from them may stay. The capital keeps its value. */
+async function emptyPortfolio(userId: string) {
+  const deleted = await Promise.all([
+    supabaseAdmin.from("portfolio_positions").delete().eq("user_id", userId),
+    supabaseAdmin.from("portfolio_snapshots").delete().eq("user_id", userId),
+    supabaseAdmin.from("sell_cards").delete().eq("user_id", userId),
+    supabaseAdmin
+      .from("portfolio_sync")
+      .update({ synced_at: null, total_eur: null, valued_at: null, analysis: null })
+      .eq("user_id", userId),
+  ]);
+  for (const { error } of deleted) if (error) throw error;
+}
+
 /** Works out positions, value and weekly points again from the movements kept in the database. */
-export async function revalue(userId: string): Promise<{ book: Book; valuation: Valuation }> {
+export async function revalue(
+  userId: string,
+  /** First day whose movements changed: the weeks measured since then are worked out again. */
+  changedSince?: string | undefined,
+): Promise<{ book: Book; valuation: Valuation } | null> {
   const movements = await loadMovements(userId);
   const book = computeBook(movements);
-  const since = movements.find((m) => m.occurred_at)?.occurred_at ?? new Date().toISOString();
+  if (movements.length === 0) {
+    await emptyPortfolio(userId);
+    return null;
+  }
   const [mappings, { usdRate, usdCloses }] = await Promise.all([
     loadMappings(userId),
-    readRates(userId, new Date(Date.parse(since) - 14 * 86_400_000).toISOString()),
+    readRates(userId, startOf(movements)),
   ]);
   if (!usdRate) throw new Error("No euro-dollar rate is known.");
   const byKey = new Map(mappings.map((row) => [titleKey(row), row]));
   const valuation = valueBook(book, valuer(mappings), usdRate);
   const now = new Date().toISOString();
+  await moveOpenings(userId, book);
 
   if (valuation.positions.length > 0) {
     const { error } = await supabaseAdmin.from("portfolio_positions").upsert(
@@ -278,7 +282,7 @@ export async function revalue(userId: string): Promise<{ book: Book; valuation: 
     .lt("updated_at", now);
   if (closedError) throw closedError;
 
-  await savePoints(userId, movements, mappings, usdCloses, book, valuation);
+  await savePoints(userId, movements, mappings, usdCloses, book, valuation, changedSince);
 
   const total = valuation.totalEur;
   const { error: syncError } = await supabaseAdmin
@@ -290,18 +294,22 @@ export async function revalue(userId: string): Promise<{ book: Book; valuation: 
     })
     .eq("user_id", userId);
   if (syncError) throw syncError;
-  if (total !== null) {
+  // Purchases without the deposits that paid for them add up to nothing: no capital to work with.
+  if (total !== null && total > 0) {
     // The settings keep a trace of it, like any other change.
     const { error } = await supabaseAdmin
       .from("settings")
-      .update({ capital: Math.max(0, Math.round(total * 100) / 100), currency: "EUR" })
+      .update({ capital: Math.round(total * 100) / 100, currency: "EUR" })
       .eq("user_id", userId);
     if (error) throw error;
   }
   return { book, valuation };
 }
 
-/** One point a week. A week already measured on its own day is never worked out again. */
+/**
+ * One point a week. A week already measured on its own day is worked out again only when a
+ * movement from before it was added, changed or removed afterwards.
+ */
 async function savePoints(
   userId: string,
   movements: Movement[],
@@ -309,6 +317,7 @@ async function savePoints(
   usdCloses: Closes,
   book: Book,
   valuation: Valuation,
+  changedSince = "9999",
 ) {
   const { data: measured, error } = await supabaseAdmin
     .from("portfolio_snapshots")
@@ -325,9 +334,16 @@ async function savePoints(
   );
   const past = pastWeeks(movements, (t) => closes.get(titleKey(t)) ?? [], usdCloses, thisMonday);
   const now = new Date().toISOString();
+  // Weeks from before the first movement, when that one was moved or deleted.
+  const { error: oldError } = await supabaseAdmin
+    .from("portfolio_snapshots")
+    .delete()
+    .eq("user_id", userId)
+    .lt("week_on", past[0]?.week_on ?? thisMonday);
+  if (oldError) throw oldError;
   const points = [
     ...past
-      .filter((p) => !done.has(p.week_on))
+      .filter((p) => !done.has(p.week_on) || (p.week_on > changedSince && p.value_eur !== null))
       .map((p) => ({ ...p, user_id: userId, rebuilt: true, updated_at: now })),
     {
       week_on: thisMonday,
@@ -346,83 +362,18 @@ async function savePoints(
   }
 }
 
-/** Only the administrator's portfolio is in the sheet. */
-export async function sheetOwners(): Promise<string[]> {
-  const { data, error } = await supabaseAdmin
-    .from("user_roles")
-    .select("user_id")
-    .eq("role", "admin")
-    .order("user_id")
-    .limit(100);
-  if (error) throw error;
-  return data.map((row) => row.user_id);
-}
-
-/**
- * Reads the sheet, then prices and values. When the sheet cannot be read, everything already
- * imported stays as it was and the page says why.
- */
-export async function syncPortfolio(userId: string): Promise<{ error: SheetFailure | null }> {
-  const attempted_at = new Date().toISOString();
-  let report: SyncReport;
-  try {
-    report = await importSheet(userId);
-  } catch (failure) {
-    if (!(failure instanceof SheetError)) throw failure;
-    const { error } = await supabaseAdmin.from("portfolio_sync").upsert(
-      {
-        user_id: userId,
-        attempted_at,
-        error: failure.reason,
-        error_detail: failure.detail,
-      },
-      { onConflict: "user_id" },
-    );
-    if (error) throw error;
-    return { error: failure.reason };
-  }
-
-  const { error } = await supabaseAdmin
-    .from("portfolio_sync")
-    .upsert(
-      { user_id: userId, attempted_at, error: null, error_detail: null, report: { ...report } },
-      { onConflict: "user_id" },
-    );
-  if (error) throw error;
-  const movements = await loadMovements(userId);
-  const since = movements.find((m) => m.occurred_at)?.occurred_at ?? attempted_at;
-  await refreshPrices(
-    userId,
-    new Date(Date.parse(since) - 14 * 86_400_000).toISOString(),
-    movements,
-  );
-  await revalue(userId);
-  await confirmOrders(userId, movements);
-  // Loaded here: the sell signals use the scan, which reads the portfolio.
-  const { checkSales } = await import("@/lib/sales.server");
-  await checkSales(userId).catch((failure: unknown) => {
-    // The portfolio itself is up to date, and the next morning checks again.
-    console.error("The sell signals could not be checked", failure);
-  });
-  const { error: doneError } = await supabaseAdmin
-    .from("portfolio_sync")
-    .update({ synced_at: new Date().toISOString() })
-    .eq("user_id", userId);
-  if (doneError) throw doneError;
-  return { error: null };
-}
-
 /** Keeps the owner's choice for one ticker, with the prices of the chosen stock. */
 export async function associate(
   userId: string,
   title: Title,
   symbol: string,
+  /** A movement about to be saved, whose price must fit this stock too. */
+  next?: Movement,
 ): Promise<{ error: "unknown" | "currency" | "price" | null }> {
-  const movements = await loadMovements(userId);
-  const first = movements.find((m) => m.occurred_at)?.occurred_at ?? new Date().toISOString();
-  const since = Date.parse(first) - 14 * 86_400_000;
+  const saved = await loadMovements(userId);
+  const movements: Movement[] = next ? [...saved, next] : saved;
   const [history, profile] = await Promise.all([
-    readHistory(symbol, new Date(since).toISOString()),
+    readHistory(symbol, startOf(movements)),
     readProfile(symbol),
   ]);
   if (!history || !profile) return { error: "unknown" };
@@ -454,7 +405,7 @@ export async function associate(
     .eq("currency", title.currency);
   if (stopError) throw stopError;
   // Without a portfolio there is nothing to value, and the capital must stay as it was typed.
-  if (movements.length > 0) await revalue(userId);
+  if (saved.length > 0) await revalue(userId);
   return { error: null };
 }
 
@@ -463,6 +414,7 @@ export async function addTicker(
   userId: string,
   title: Title,
   symbol: string,
+  next?: Movement,
 ): Promise<{ error: "taken" | "unknown" | "currency" | "price" | null }> {
   const row = { user_id: userId, ...title };
   const { data: known, error } = await supabaseAdmin
@@ -478,7 +430,7 @@ export async function addTicker(
   }
   let done = false;
   try {
-    const result = await associate(userId, title, symbol);
+    const result = await associate(userId, title, symbol, next);
     done = result.error === null;
     return result;
   } finally {
