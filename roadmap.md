@@ -122,15 +122,17 @@
 
 ## Portefeuille ouvert à d'autres utilisateurs
 
-- [ ] Source de chaque mouvement (csv, sheet, manuel) et lien du Sheet par utilisateur, lien existant migré
-- [ ] Formats : export Revolut inchangé, modèle NeoTrade, association de colonnes et de types mémorisée
-- [ ] Aperçu avant import : lignes, erreurs, positions, mouvements manuels remplacés, questions en cas de doute
-- [ ] Dépôt d'un fichier CSV, connexion et remplacement du Google Sheet
-- [ ] Modèle CSV, modèle Google Sheet (adresse en réglage administrateur), guide en 3 étapes
-- [ ] Saisie manuelle : ajout, modification, suppression, contrôles
-- [ ] « Saisir l'exécution » sur un ticket passé chez Revolut
-- [ ] Historique des mouvements avec la source et son filtre
-- [ ] « Supprimer mon portefeuille »
-- [ ] Synchronisation du lundi pour chaque utilisateur avec un Sheet
-- [ ] Tests : modèle NeoTrade, association de colonnes, anti-doublon
-- [ ] Inscriptions ouvertes à tous, une fois l'import multi-utilisateur vérifié
+- [x] Source de chaque mouvement (csv, sheet, manuel) et lien du Sheet par utilisateur, lien existant migré
+- [x] Formats : export Revolut inchangé, modèle NeoTrade, association de colonnes et de types mémorisée
+- [x] Aperçu avant import : lignes, erreurs, positions, mouvements manuels remplacés, questions en cas de doute
+- [x] Dépôt d'un fichier CSV, connexion et remplacement du Google Sheet
+- [x] Modèle CSV, modèle Google Sheet (adresse en réglage administrateur), guide en 3 étapes
+- [x] Saisie manuelle : ajout, modification, suppression, contrôles
+- [x] « Saisir l'exécution » sur un ticket passé chez Revolut
+- [x] Historique des mouvements avec la source et son filtre
+- [x] « Supprimer mon portefeuille »
+- [x] Synchronisation du lundi pour chaque utilisateur avec un Sheet
+- [x] Tests : modèle NeoTrade, association de colonnes, anti-doublon
+- [x] Inscriptions ouvertes à tous, une fois l'import multi-utilisateur vérifié
+- [ ] Publier : la synchronisation du lundi par utilisateur et les inscriptions ne s'appliquent au site qu'après publication
+- [ ] Adresse du modèle Google Sheet dans Réglages → Administration ; attend que le propriétaire crée son modèle

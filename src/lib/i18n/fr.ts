@@ -1050,7 +1050,7 @@ export const fr = {
     readLink: "Lire le Sheet",
     connected: "Sheet connecté",
     connectedText: (date: string) =>
-      `Depuis le ${date}. Son adresse reste sur le serveur et ne s'affiche plus.`,
+      `Depuis le ${date}, son adresse reste sur le serveur et ne s'affiche plus.`,
     replace: "Remplacer",
     replaceText: "Les mouvements déjà importés restent dans votre portefeuille.",
     reading: "Lecture du fichier…",
@@ -1300,7 +1300,7 @@ export const fr = {
     failures: {
       secret: "Aucun Google Sheet n'est connecté.",
       access:
-        "Google demande une connexion : le Sheet n'est plus partagé. Rétablissez le partage « Tous les utilisateurs disposant du lien, lecteur ».",
+        "Google demande une connexion : le Sheet n'est pas partagé par lien. Dans « Partager », choisissez « Tous les utilisateurs disposant du lien, lecteur ».",
       columns: "Une colonne manque dans le Google Sheet.",
       empty: "Le Google Sheet ne contient aucun mouvement.",
       unavailable: "Google n'a pas répondu. Réessayez dans quelques minutes.",
@@ -1459,7 +1459,8 @@ export const fr = {
       none: "Aucun titre coté dans cette devise. Essayez le nom de la société.",
       scanned: "Suivi par le scan",
       saved: (ticker: string, name: string) => `${ticker} associé à ${name}`,
-      doubt: "Des mouvements saisis à la main ressemblent à plusieurs lignes importées. Vérifiez-les dans l'onglet Historique.",
+      doubt:
+        "Des mouvements saisis à la main ressemblent à plusieurs lignes importées. Vérifiez-les dans l'onglet Historique.",
       saving: "Lecture des cours…",
       errors: {
         unknown: "Aucun cours trouvé pour ce titre. Choisissez-en un autre.",

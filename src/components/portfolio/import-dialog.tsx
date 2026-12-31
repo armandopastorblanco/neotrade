@@ -228,8 +228,9 @@ function MappingForm({
 const NEW = "new";
 
 function Preview({ preview: p, flow }: { preview: ImportPreview; flow: ImportFlow }) {
-  const { m } = useI18n();
+  const { m, lang } = useI18n();
   const t = m.importer.preview;
+  const colon = lang === "fr" ? " : " : ": ";
   const [choices, setChoices] = useState<Choices>({});
   const open = p.questions.filter((q) => choices[q.key] === undefined).length;
   const total = p.fresh + p.replaced + p.questions.length;
@@ -350,7 +351,9 @@ function Preview({ preview: p, flow }: { preview: ImportPreview; flow: ImportFlo
             {p.errors.map((e) => (
               <li key={e.line} className="py-2">
                 <p className="font-medium text-loss">
-                  {t.line(e.line)} : {e.reasons.map((reason) => t.reasons[reason]).join(", ")}
+                  {t.line(e.line)}
+                  {colon}
+                  {e.reasons.map((reason) => t.reasons[reason]).join(", ")}
                 </p>
                 <p className="break-words text-muted-foreground">{e.raw}</p>
               </li>

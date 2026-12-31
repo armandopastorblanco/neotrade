@@ -969,7 +969,7 @@ export const en: Messages = {
     readLink: "Read the Sheet",
     connected: "Sheet connected",
     connectedText: (date) =>
-      `Since ${date}. Its address stays on the server and is no longer shown.`,
+      `Since ${date}, its address stays on the server and is no longer shown.`,
     replace: "Replace",
     replaceText: "Movements already imported stay in your portfolio.",
     reading: "Reading the file…",
@@ -1213,7 +1213,7 @@ export const en: Messages = {
     failures: {
       secret: "No Google Sheet is connected.",
       access:
-        "Google asks to sign in: the Sheet is no longer shared. Restore the sharing “Anyone with the link, viewer”.",
+        "Google asks to sign in: the Sheet is not shared by link. In “Share”, choose “Anyone with the link, viewer”.",
       columns: "A column is missing from the Google Sheet.",
       empty: "The Google Sheet contains no movement.",
       unavailable: "Google did not answer. Try again in a few minutes.",
@@ -1370,7 +1370,8 @@ export const en: Messages = {
       none: "No stock quoted in this currency. Try the company name.",
       scanned: "Followed by the scan",
       saved: (ticker, name) => `${ticker} matched with ${name}`,
-      doubt: "Movements entered by hand look like several imported lines. Check them in the History tab.",
+      doubt:
+        "Movements entered by hand look like several imported lines. Check them in the History tab.",
       saving: "Reading prices…",
       errors: {
         unknown: "No price found for this stock. Choose another one.",

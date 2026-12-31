@@ -995,7 +995,7 @@ export const es: Messages = {
     readLink: "Leer el Sheet",
     connected: "Sheet conectado",
     connectedText: (date) =>
-      `Desde el ${date}. Su dirección se queda en el servidor y ya no se muestra.`,
+      `Desde el ${date}, su dirección se queda en el servidor y ya no se muestra.`,
     replace: "Sustituir",
     replaceText: "Los movimientos ya importados siguen en su cartera.",
     reading: "Leyendo el archivo…",
@@ -1247,7 +1247,7 @@ export const es: Messages = {
     failures: {
       secret: "No hay ningún Google Sheet conectado.",
       access:
-        "Google pide iniciar sesión: el Sheet ya no está compartido. Restablezca el acceso «Cualquier persona con el enlace, lector».",
+        "Google pide iniciar sesión: el Sheet no está compartido por enlace. En «Compartir», elija «Cualquier persona con el enlace, lector».",
       columns: "Falta una columna en el Google Sheet.",
       empty: "El Google Sheet no contiene ningún movimiento.",
       unavailable: "Google no ha respondido. Inténtelo de nuevo en unos minutos.",
@@ -1407,7 +1407,8 @@ export const es: Messages = {
       none: "Ningún título cotizado en esta divisa. Pruebe con el nombre de la empresa.",
       scanned: "Seguido por el escaneo",
       saved: (ticker, name) => `${ticker} asociado a ${name}`,
-      doubt: "Hay movimientos introducidos a mano que se parecen a varias líneas importadas. Revíselos en la pestaña Historial.",
+      doubt:
+        "Hay movimientos introducidos a mano que se parecen a varias líneas importadas. Revíselos en la pestaña Historial.",
       saving: "Leyendo las cotizaciones…",
       errors: {
         unknown: "Ninguna cotización para este título. Elija otro.",

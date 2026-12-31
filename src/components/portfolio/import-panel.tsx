@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Copy, Download, FileUp, Sheet, Trash2, TriangleAlert } from "lucide-react";
-import { useId, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useRef, useState, type DragEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { TextField } from "@/components/fields";
@@ -228,7 +228,6 @@ function DropZone({
   onFile: (file: File) => void;
 }) {
   const { m } = useI18n();
-  const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [isOver, setIsOver] = useState(false);
   const over = (isInside: boolean) => (event: DragEvent) => {
@@ -256,12 +255,9 @@ function DropZone({
       </Button>
       <input
         ref={input}
-        id={id}
         type="file"
         accept=".csv,text/csv"
-        aria-label={m.importer.choose}
-        className="sr-only"
-        tabIndex={-1}
+        className="hidden"
         onChange={(event) => {
           const [file] = event.target.files ?? [];
           // The same file can be chosen again once corrected.

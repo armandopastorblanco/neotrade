@@ -1,5 +1,5 @@
 /**
- * NeoTrade has a single user for now. To open it to more people, allow sign-ups in the
- * authentication settings and set this to true: the account form then becomes reachable.
+ * NeoTrade is open to everyone. To close it again, refuse sign-ups in the authentication settings
+ * and set this to false: the account form then disappears.
  */
-export const SIGNUPS_OPEN: boolean = false;
+export const SIGNUPS_OPEN: boolean = true;
