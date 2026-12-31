@@ -15,6 +15,7 @@ import { ImportReport } from "@/components/portfolio/import-report";
 import { MovementDialog } from "@/components/portfolio/movement-dialog";
 import { MovementList, sourceOf } from "@/components/portfolio/movement-list";
 import { PositionList } from "@/components/portfolio/position-list";
+import { RefreshQuotes } from "@/components/portfolio/refresh-quotes";
 import { Summary } from "@/components/portfolio/summary";
 import { SyncButton } from "@/components/portfolio/sync-button";
 import { ValueChart } from "@/components/portfolio/value-chart";
@@ -149,6 +150,7 @@ function PortfolioPage() {
         </Notice>
       )}
 
+      {syncedAt && <RefreshQuotes updatedAt={sync?.quotes_updated_at ?? null} report={sync?.quotes_report} />}
       {!syncedAt ? (
         <>
           <div className="mb-10 max-w-prose">

@@ -378,13 +378,13 @@ export const portfolioQuery = queryOptions({
       supabase
         .from("portfolio_sync")
         .select(
-          "attempted_at, synced_at, sheet_synced_at, csv_imported_at, error, error_detail, report, usd_rate, valued_at, analysis, analysis_at, sales_checked_at, sales_unread",
+          "attempted_at, synced_at, sheet_synced_at, csv_imported_at, error, error_detail, report, usd_rate, valued_at, quotes_updated_at, quotes_report, analysis, analysis_at, sales_checked_at, sales_unread",
         )
         .maybeSingle(),
       supabase
         .from("ticker_mapping")
         .select(
-          "ticker, currency, symbol, name, imported_name, isin, sector, last_price, priced_at, created_at, updated_at",
+          "ticker, currency, symbol, name, imported_name, isin, sector, last_price, priced_at, quote_checked_at, quote_failed, quote_market_open, created_at, updated_at",
         )
         .order("ticker")
         .order("currency")

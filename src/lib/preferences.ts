@@ -23,6 +23,12 @@ export const HOURS = Array.from({ length: 15 }, (_, i) => i + 8);
 /** Same limits as the database, and the owner's range for the risk. */
 export const LIMITS = {
   calculator_capital: [1, 100_000_000],
+  preselection_min_price: [0, 100000],
+  preselection_us_liquidity: [0, 1000000000000],
+  preselection_europe_liquidity: [0, 1000000000000],
+  preselection_distance_percent: [0, 50],
+  preselection_us_limit: [1, 790],
+  preselection_europe_limit: [1, 400],
   risk_percent: [0.25, 2],
   max_open_positions: [1, 100],
   max_sector_percent: [1, 100],
@@ -54,7 +60,7 @@ export const LIMITS = {
 export type NumberKey = keyof typeof LIMITS;
 
 export const isWhole = (key: NumberKey) =>
-  key.endsWith("_days") ||
+  key.endsWith("_days") || key.endsWith("_limit") ||
   key === "max_open_positions" ||
   key === "notification_hour" ||
   key === "max_daily_alerts";
@@ -66,6 +72,13 @@ const number = (key: NumberKey) => {
 };
 
 export const preferencesSchema = z.object({
+  preselection_us: z.boolean(), preselection_europe: z.boolean(),
+  preselection_min_price: number("preselection_min_price"),
+  preselection_us_liquidity: number("preselection_us_liquidity"),
+  preselection_europe_liquidity: number("preselection_europe_liquidity"),
+  preselection_distance_percent: number("preselection_distance_percent"),
+  preselection_us_limit: number("preselection_us_limit"),
+  preselection_europe_limit: number("preselection_europe_limit"),
   capital: z.number().min(0),
   currency: z.enum(CURRENCIES),
   calculator_capital: number("calculator_capital"),
@@ -116,6 +129,10 @@ export const preferencesSchema = z.object({
 /** The owner's rules, with no other filter. "Reset" comes back to them. */
 export const DEFAULT_PREFERENCES: Preferences = {
   ...DEFAULT_RULES,
+  preselection_us: true, preselection_europe: true,
+  preselection_min_price: 5, preselection_us_liquidity: 20000000,
+  preselection_europe_liquidity: 5000000, preselection_distance_percent: 3,
+  preselection_us_limit: 150, preselection_europe_limit: 100,
   capital: 0,
   currency: "EUR",
   calculator_capital: 2000,

@@ -1,3 +1,7 @@
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { holdingsQuery } from "@/lib/data";
+import { heldStop } from "@/lib/scan/chart";
+import { quoteDistance } from "@/lib/portfolio/quote-levels";
 import { Link } from "@tanstack/react-router";
 
 import { ChartButton } from "@/components/chart-button";
@@ -7,7 +11,7 @@ import { TechnicalAnalysisButton } from "@/components/portfolio/technical-analys
 import { nameOf, TitleName, tone, type MappingsByKey } from "@/components/portfolio/shared";
 import { Stars } from "@/components/stars";
 import type { Opportunity, PositionLevels } from "@/lib/data";
-import { formatDate, formatMoney, formatNumber, formatPercent, formatPrice } from "@/lib/format";
+import { formatDate, formatDateTime, formatMoney, formatNumber, formatPercent, formatPrice } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { titleKey, totalWithDividends, type ValuedPosition } from "@/lib/portfolio/compute";
 import { positionTarget } from "@/lib/portfolio/targets";
@@ -33,6 +37,7 @@ export function PositionList({
 }) {
   const { m } = useI18n();
   const t = m.portfolio.position;
+  const { data: held } = useSuspenseQuery(holdingsQuery);
   if (positions.length === 0) return <p className="text-muted-foreground">{t.none}</p>;
 
   const cells = (p: ValuedPosition) => {
@@ -52,7 +57,12 @@ export function PositionList({
             {t.noPrice}
           </Link>
         ) : (
-          formatPrice(p.price, p.currency)
+          <>
+            {formatPrice(p.price, p.currency)}
+            {byKey.get(titleKey(p))?.priced_at && <span className={`block max-w-40 text-xs whitespace-normal ${byKey.get(titleKey(p))?.quote_failed ? "text-loss" : "text-muted-foreground"}`}>
+              {byKey.get(titleKey(p))?.quote_failed ? m.portfolio.quotes.kept(formatDateTime(byKey.get(titleKey(p))!.priced_at!)) : byKey.get(titleKey(p))?.quote_market_open !== false ? m.portfolio.quotes.at(formatDateTime(byKey.get(titleKey(p))!.priced_at!)) : m.portfolio.quotes.close(formatDateTime(byKey.get(titleKey(p))!.priced_at!))}
+            </span>}
+          </>
         ),
       value: (
         <>
@@ -102,8 +112,14 @@ export function PositionList({
       levels.targets,
       followed,
     );
+    const trailing = held.stocks.find((s) => s.ticker === p.ticker && s.currency === p.currency && s.openedOn === p.openedOn)?.trailingStop ?? null;
+    const effective = heldStop(trailing, stop)?.price ?? null;
+    const stopGap = quoteDistance(p.price, effective);
+    const targetGap = quoteDistance(p.price, target?.price ?? null);
     return (
-      <div className="flex flex-wrap gap-2">
+      <div className="space-y-2">
+        <p className="text-xs text-muted-foreground">{m.portfolio.quotes.stopDistance} : {stopGap === null ? "–" : formatPercent(stopGap, true)} · {m.portfolio.quotes.targetDistance} : {targetGap === null ? "–" : formatPercent(targetGap, true)}</p>
+        <div className="flex flex-wrap gap-2">
         {mapping?.symbol && (
           <ChartButton
             size="sm"
@@ -134,6 +150,7 @@ export function PositionList({
           value={target?.price ?? null}
           fromOpportunity={target?.from === "opportunity"}
         />
+        </div>
       </div>
     );
   };

@@ -42,7 +42,7 @@ import {
   SheetError,
   type SheetAddress,
 } from "@/lib/portfolio/sheet.server";
-import { loadMappings, loadMovements, refreshPrices, revalue } from "@/lib/portfolio/sync.server";
+import { loadMappings, loadMovements, refreshPrices, refreshHeldQuotes, revalue } from "@/lib/portfolio/sync.server";
 
 const PAGE = 1000;
 const CHUNK = 500;
@@ -255,10 +255,11 @@ async function write(
 /** Brings prices, positions, orders and sell cards in line with the movements. */
 async function bringUpToDate(
   userId: string,
-  { since, replacedIds }: { since?: string | undefined; replacedIds: string[] },
+  { since, replacedIds, quotesRead = false }: { since?: string | undefined; replacedIds: string[]; quotesRead?: boolean },
 ) {
   const movements = await loadMovements(userId);
   await refreshPrices(userId, movements);
+  if (!quotesRead) await refreshHeldQuotes(userId, { value: false });
   await revalue(userId, since);
   await refreshExecutions(userId, await ticketsOf(userId, replacedIds), movements);
   await confirmOrders(userId, movements);
@@ -304,6 +305,8 @@ export async function sheetOwners(): Promise<string[]> {
  */
 export async function syncPortfolio(userId: string): Promise<{ error: SheetFailure | null }> {
   const attempted_at = new Date().toISOString();
+  // Quote failures do not prevent the sheet import; each held title keeps its last quote.
+  await refreshHeldQuotes(userId).catch((failure: unknown) => console.error("Quote refresh failed", failure));
   let done: Awaited<ReturnType<typeof write>>;
   try {
     const sheet = await sheetOf(userId);

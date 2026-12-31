@@ -61,6 +61,40 @@ export type Database = {
         }
         Relationships: []
       }
+      candidates: {
+        Row: {
+          date: string
+          exchange: string
+          liquidity: number
+          market: string
+          name: string
+          reason: string
+          symbol: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          date: string
+          exchange: string
+          liquidity: number
+          market: string
+          name: string
+          reason: string
+          symbol: string
+          user_id?: string
+        }
+        Update: {
+          date?: string
+          exchange?: string
+          liquidity?: number
+          market?: string
+          name?: string
+          reason?: string
+          symbol?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       fundamental_reports: {
         Row: {
           comments: Json | null
@@ -175,6 +209,130 @@ export type Database = {
         }
         Relationships: []
       }
+      market_history: {
+        Row: {
+          close: number
+          date: string
+          exchange: string
+          high: number
+          low: number
+          market: string
+          symbol: string
+          volume: number
+        }
+        ComputedFields: never
+        Insert: {
+          close: number
+          date: string
+          exchange: string
+          high: number
+          low: number
+          market: string
+          symbol: string
+          volume: number
+        }
+        Update: {
+          close?: number
+          date?: string
+          exchange?: string
+          high?: number
+          low?: number
+          market?: string
+          symbol?: string
+          volume?: number
+        }
+        Relationships: []
+      }
+      market_ingestion: {
+        Row: {
+          cursor: string | null
+          latest_on: string | null
+          market: string
+          oldest_on: string | null
+          reason: string | null
+          reference_at: string | null
+          sessions: number
+          source_report: NonNullable<Json>
+          state: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cursor?: string | null
+          latest_on?: string | null
+          market: string
+          oldest_on?: string | null
+          reason?: string | null
+          reference_at?: string | null
+          sessions?: number
+          source_report?: NonNullable<Json>
+          state?: string
+          updated_at?: string
+        }
+        Update: {
+          cursor?: string | null
+          latest_on?: string | null
+          market?: string
+          oldest_on?: string | null
+          reason?: string | null
+          reference_at?: string | null
+          sessions?: number
+          source_report?: NonNullable<Json>
+          state?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      market_reference: {
+        Row: {
+          active: boolean
+          checked_at: string
+          exchange: string
+          name: string
+          symbol: string
+          type: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          checked_at?: string
+          exchange: string
+          name: string
+          symbol: string
+          type: string
+        }
+        Update: {
+          active?: boolean
+          checked_at?: string
+          exchange?: string
+          name?: string
+          symbol?: string
+          type?: string
+        }
+        Relationships: []
+      }
+      market_splits: {
+        Row: {
+          execution_on: string
+          id: string
+          refreshed_at: string | null
+          symbol: string
+        }
+        ComputedFields: never
+        Insert: {
+          execution_on: string
+          id: string
+          refreshed_at?: string | null
+          symbol: string
+        }
+        Update: {
+          execution_on?: string
+          id?: string
+          refreshed_at?: string | null
+          symbol?: string
+        }
+        Relationships: []
+      }
       opportunities: {
         Row: {
           asset_type: string
@@ -195,6 +353,7 @@ export type Database = {
           name: string
           next_earnings_on: string | null
           on_demand: boolean
+          preselected: boolean
           published_on: string
           reward_risk: number | null
           sector: string | null
@@ -228,6 +387,7 @@ export type Database = {
           name: string
           next_earnings_on?: string | null
           on_demand?: boolean
+          preselected?: boolean
           published_on?: string
           reward_risk?: never
           sector?: string | null
@@ -260,6 +420,7 @@ export type Database = {
           name?: string
           next_earnings_on?: string | null
           on_demand?: boolean
+          preselected?: boolean
           published_on?: string
           reward_risk?: never
           sector?: string | null
@@ -619,6 +780,8 @@ export type Database = {
           csv_imported_at: string | null
           error: string | null
           error_detail: string | null
+          quotes_report: Json | null
+          quotes_updated_at: string | null
           report: Json | null
           sales_checked_at: string | null
           sales_unread: string[]
@@ -638,6 +801,8 @@ export type Database = {
           csv_imported_at?: string | null
           error?: string | null
           error_detail?: string | null
+          quotes_report?: Json | null
+          quotes_updated_at?: string | null
           report?: Json | null
           sales_checked_at?: string | null
           sales_unread?: string[]
@@ -656,6 +821,8 @@ export type Database = {
           csv_imported_at?: string | null
           error?: string | null
           error_detail?: string | null
+          quotes_report?: Json | null
+          quotes_updated_at?: string | null
           report?: Json | null
           sales_checked_at?: string | null
           sales_unread?: string[]
@@ -731,6 +898,43 @@ export type Database = {
         }
         Relationships: []
       }
+      preselection_runs: {
+        Row: {
+          candidates: number
+          date: string
+          examined: number
+          finished_at: string
+          market: string
+          reason: string | null
+          reduced: number
+          state: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          candidates?: number
+          date: string
+          examined?: number
+          finished_at?: string
+          market: string
+          reason?: string | null
+          reduced?: number
+          state: string
+          user_id?: string
+        }
+        Update: {
+          candidates?: number
+          date?: string
+          examined?: number
+          finished_at?: string
+          market?: string
+          reason?: string | null
+          reduced?: number
+          state?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       push_keys: {
         Row: {
           created_at: string
@@ -778,6 +982,83 @@ export type Database = {
           id?: string
           p256dh?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      reference_requests: {
+        Row: {
+          checked_at: string | null
+          expected_exchange: string | null
+          id: string
+          name: string
+          reason: string | null
+          source: string
+          state: string
+        }
+        ComputedFields: never
+        Insert: {
+          checked_at?: string | null
+          expected_exchange?: string | null
+          id?: string
+          name: string
+          reason?: string | null
+          source: string
+          state?: string
+        }
+        Update: {
+          checked_at?: string | null
+          expected_exchange?: string | null
+          id?: string
+          name?: string
+          reason?: string | null
+          source?: string
+          state?: string
+        }
+        Relationships: []
+      }
+      reference_universe: {
+        Row: {
+          benchmark: string
+          currency: string
+          enabled: boolean
+          exchange: string
+          id: string
+          last_error: string | null
+          last_read_at: string | null
+          name: string
+          sector: string | null
+          source: string | null
+          symbol: string
+          verified_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          benchmark?: string
+          currency?: string
+          enabled?: boolean
+          exchange: string
+          id?: string
+          last_error?: string | null
+          last_read_at?: string | null
+          name: string
+          sector?: string | null
+          source?: string | null
+          symbol: string
+          verified_at: string
+        }
+        Update: {
+          benchmark?: string
+          currency?: string
+          enabled?: boolean
+          exchange?: string
+          id?: string
+          last_error?: string | null
+          last_read_at?: string | null
+          name?: string
+          sector?: string | null
+          source?: string | null
+          symbol?: string
+          verified_at?: string
         }
         Relationships: []
       }
@@ -920,6 +1201,14 @@ export type Database = {
           min_stars: number
           notification_channels: string[]
           notification_hour: number
+          preselection_distance_percent: number
+          preselection_europe: boolean
+          preselection_europe_limit: number
+          preselection_europe_liquidity: number
+          preselection_min_price: number
+          preselection_us: boolean
+          preselection_us_limit: number
+          preselection_us_liquidity: number
           pullback_days: number
           pullback_enabled: boolean
           pullback_percent: number
@@ -972,6 +1261,14 @@ export type Database = {
           min_stars?: number
           notification_channels?: string[]
           notification_hour?: number
+          preselection_distance_percent?: number
+          preselection_europe?: boolean
+          preselection_europe_limit?: number
+          preselection_europe_liquidity?: number
+          preselection_min_price?: number
+          preselection_us?: boolean
+          preselection_us_limit?: number
+          preselection_us_liquidity?: number
           pullback_days?: number
           pullback_enabled?: boolean
           pullback_percent?: number
@@ -1023,6 +1320,14 @@ export type Database = {
           min_stars?: number
           notification_channels?: string[]
           notification_hour?: number
+          preselection_distance_percent?: number
+          preselection_europe?: boolean
+          preselection_europe_limit?: number
+          preselection_europe_liquidity?: number
+          preselection_min_price?: number
+          preselection_us?: boolean
+          preselection_us_limit?: number
+          preselection_us_liquidity?: number
           pullback_days?: number
           pullback_enabled?: boolean
           pullback_percent?: number
@@ -1183,6 +1488,9 @@ export type Database = {
           last_price: number | null
           name: string | null
           priced_at: string | null
+          quote_checked_at: string | null
+          quote_failed: boolean
+          quote_market_open: boolean | null
           sector: string | null
           symbol: string | null
           ticker: string
@@ -1199,6 +1507,9 @@ export type Database = {
           last_price?: number | null
           name?: string | null
           priced_at?: string | null
+          quote_checked_at?: string | null
+          quote_failed?: boolean
+          quote_market_open?: boolean | null
           sector?: string | null
           symbol?: string | null
           ticker: string
@@ -1214,6 +1525,9 @@ export type Database = {
           last_price?: number | null
           name?: string | null
           priced_at?: string | null
+          quote_checked_at?: string | null
+          quote_failed?: boolean
+          quote_market_open?: boolean | null
           sector?: string | null
           symbol?: string | null
           ticker?: string
@@ -1381,6 +1695,15 @@ export type Database = {
       }
     }
     Functions: {
+      cap_candidates: {
+        Args: {
+          _date: string
+          _limit: number
+          _market: string
+          _user_id: string
+        }
+        Returns: number
+      }
       delete_portfolio: { Args: { _user_id: string }; Returns: undefined }
       has_role: {
         Args: {
@@ -1388,6 +1711,10 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      ingest_grouped_day: {
+        Args: { _date: string; _rows: Json }
+        Returns: number
       }
     }
     Enums: {

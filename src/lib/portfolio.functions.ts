@@ -134,3 +134,12 @@ export const analysePortfolio = createServerFn({ method: "POST" })
       return { analysis, error: null };
     },
   );
+
+
+/** Valuation only: no import and no intraday sell-signal decision. */
+export const refreshQuotesNow = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context: { userId } }) => {
+    const { refreshHeldQuotes } = await import("@/lib/portfolio/sync.server");
+    return refreshHeldQuotes(userId);
+  });

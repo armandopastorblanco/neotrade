@@ -136,3 +136,12 @@
 - [x] Inscriptions ouvertes à tous, une fois l'import multi-utilisateur vérifié
 - [ ] Publier : la synchronisation du lundi par utilisateur et les inscriptions ne s'appliquent au site qu'après publication
 - [ ] Adresse du modèle Google Sheet dans Réglages → Administration ; attend que le propriétaire crée son modèle
+
+## Présélection quotidienne et cours à jour
+
+- [x] Vérifier et enregistrer l’accès Massive : cours groupés, historique ancien, références et divisions.
+- [ ] Historique partagé, reprise des 300 séances US, références et divisions ; présélection US/Europe indépendante.
+- [ ] Liste européenne vérifiée et administrable, règle pure et budgets de lectures, intégration au scan.
+- [ ] Watchlist, badge et réglages de présélection dans les trois langues.
+- [ ] Actualisation indépendante des cours, synchronisations et dates/échecs visibles, clôtures de vente inchangées.
+- [ ] Tests des règles et des parcours, vérification puis publication.

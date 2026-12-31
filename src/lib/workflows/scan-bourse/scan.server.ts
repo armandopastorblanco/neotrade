@@ -1,7 +1,7 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { readCompany } from "@/lib/company.server";
 import { FinnhubError } from "@/lib/finnhub.server";
-import { europeanCountry, finnhubSymbol } from "@/lib/finnhub-symbol";
+import { europeanCountry, finnhubSymbol, splitSymbol } from "@/lib/finnhub-symbol";
 import { parisNow } from "@/lib/format";
 import { readPreferences, type Preferences } from "@/lib/preferences";
 import { nextEarnings } from "@/lib/scan/earnings.server";
@@ -21,6 +21,7 @@ import { SIGNAL_HORIZON, signalThesis } from "@/lib/scan/signal-text";
 import { fetchDailyBars } from "@/lib/scan/daily-bars.server";
 import { sectorOf } from "@/lib/sectors";
 import type { Direction } from "@/lib/trading";
+import { readingBudget } from "@/lib/preselection/rules";
 import { YahooUnavailable } from "@/lib/yahoo.server";
 
 /** Twelve Data's free plan allows 8 readings a minute, and every paid plan allows more. */
@@ -46,6 +47,8 @@ export interface Stock {
   lei: string | null;
   /** Outside the shared list: only these people get its signals. */
   only?: string[];
+  preselected?: boolean;
+  watchers?: string[];
 }
 interface Batch {
   id: string;
@@ -116,7 +119,7 @@ export async function loadPlan({ onDemand = false } = {}): Promise<ScanPlan> {
     loadPeople(),
     supabaseAdmin
       .from("opportunities")
-      .select("id, symbol, exchange, name, asset_type, on_demand")
+      .select("id, symbol, exchange, name, asset_type, on_demand, user_id, preselected")
       .not("signal_type", "is", null)
       .is("closed_on", null)
       .limit(1000),
@@ -137,14 +140,6 @@ export async function loadPlan({ onDemand = false } = {}): Promise<ScanPlan> {
   if (fresh.error) throw fresh.error;
 
   const known = new Set(stocks.data.map(keyOf));
-  const orphans = active.data.filter((o) => !known.has(keyOf(o)) && !o.on_demand).map((o) => o.id);
-  if (orphans.length > 0) {
-    const { error } = await supabaseAdmin
-      .from("opportunities")
-      .update({ closed_on: day, close_reason: "retire" })
-      .in("id", orphans);
-    if (error) throw error;
-  }
 
   const extras = new Map<string, Stock>();
   const addExtra = (
@@ -170,15 +165,58 @@ export async function loadPlan({ onDemand = false } = {}): Promise<ScanPlan> {
     extras.set(key, extra);
     return extra;
   };
-  if (onDemand) {
-    for (const o of active.data) if (o.on_demand) addExtra(o, o.asset_type);
-    for (const a of alerts.data) addExtra(a, "action")?.only?.push(a.user_id);
+  const [watched, held, selected] = await Promise.all([
+    supabaseAdmin.from("watchlist").select("id,user_id,symbol,name,asset_type").neq("asset_type","crypto").order("id").limit(1000),
+    supabaseAdmin.from("portfolio_positions").select("user_id,symbol,name,currency").not("symbol","is",null).order("user_id").order("ticker").limit(1000),
+    supabaseAdmin.from("candidates").select("user_id,symbol,exchange,name,liquidity").eq("date",day).order("liquidity",{ascending:false}).order("exchange").order("symbol").limit(1000),
+  ]);
+  for (const response of [watched,held,selected]) if (response.error) throw response.error;
+  const requested = [...(watched.data ?? []).map((r)=>r.symbol),...(held.data ?? []).flatMap((r)=>r.symbol?[r.symbol]:[])];
+  const references = await supabaseAdmin.from("market_reference").select("symbol,exchange").in("symbol",requested.length?requested:[""]).eq("active",true).limit(1000);
+  if(references.error)throw references.error;
+  const exchangeOf = (symbol:string) => splitSymbol(symbol) ?? stocks.data.find((s)=>s.symbol===symbol) ?? references.data.find((r)=>r.symbol===symbol);
+  for (const o of active.data) {
+    const extra=addExtra(o,o.asset_type);
+    if(extra && o.user_id){extra.only?.push(o.user_id);extra.preselected=o.preselected;}
   }
-  // A market nobody scans is only read where a signal still waits for its stop or its target.
+  if(onDemand) for (const a of alerts.data) addExtra(a,"action")?.only?.push(a.user_id);
+  for(const row of watched.data ?? []) {
+    const match=exchangeOf(row.symbol);if(!match)continue;
+    const extra=addExtra({id:row.id,symbol:match.symbol,exchange:match.exchange,name:row.name??row.symbol},row.asset_type);
+    if(extra){extra.only?.push(row.user_id);extra.watchers=[...(extra.watchers??[]),row.user_id];}
+  }
+  for(const row of held.data ?? []) {
+    if(!row.symbol)continue;const match=exchangeOf(row.symbol);if(!match)continue;
+    addExtra({id:`held-${match.exchange}-${match.symbol}`,symbol:match.symbol,exchange:match.exchange,name:row.name??row.symbol},"action")?.only?.push(row.user_id);
+  }
+  const fixedExtras=new Set(extras.keys());
+  for(const row of selected.data ?? []) {
+    const extra=addExtra({id:`candidate-${row.exchange}-${row.symbol}`,...row},"action");
+    if(extra){extra.only?.push(row.user_id);extra.preselected=true;}
+  }
   const waiting = new Set(active.data.map(keyOf));
-  const wanted = [...stocks.data, ...extras.values()]
-    .filter((s) => waiting.has(keyOf(s)) || people.some((p) => isFor(s, p)))
-    .slice(0, MAX_STOCKS);
+  const desired = [...stocks.data,...extras.values()].filter((s)=>waiting.has(keyOf(s))||people.some((p)=>isFor(s,p)));
+  const base=desired.filter((s)=>known.has(keyOf(s))||fixedExtras.has(keyOf(s)));
+  const candidates=desired.filter((s)=>!known.has(keyOf(s))&&!fixedExtras.has(keyOf(s)));
+  let used=800;
+  try {
+    const response=await fetch("https://api.twelvedata.com/api_usage",{headers:{Authorization:`apikey ${twelveDataKey()}`},signal:AbortSignal.timeout(10000),cache:"no-store"});
+    const info:unknown=await response.json();
+    if(response.ok && typeof info==="object" && info!==null && "daily_usage" in info && typeof info.daily_usage==="number") used=info.daily_usage+1;
+    else if(response.ok && typeof info==="object" && info!==null && "plan_category" in info && info.plan_category!=="basic") used=0;
+  } catch { /* Unknown budget: no optional US readings. Fixed scan remains unchanged. */ }
+  // Active signals get first claim on the day's credits; a deferred signal is never closed.
+  base.sort((a,b)=>Number(waiting.has(keyOf(b)))-Number(waiting.has(keyOf(a))));
+  const budget=readingBudget(base,candidates,used);
+  const wanted=[...budget.fixedAccepted,...budget.accepted];
+  if(budget.reduced>0 || budget.fixedDeferred>0) {
+    const ids=new Set(budget.accepted.map(keyOf));
+    for(const person of people) {
+      const refused=(selected.data??[]).filter((s)=>s.user_id===person.userId && !ids.has(keyOf(s)) && !known.has(keyOf(s)) && !fixedExtras.has(keyOf(s)) && ["XNAS","XNYS"].includes(s.exchange)).length;
+      const report=await supabaseAdmin.from("preselection_runs").update({reduced:refused,...(budget.fixedDeferred>0?{state:"partial",reason:"budget"}:{})}).eq("user_id",person.userId).eq("market","us").eq("date",day);
+      if(report.error)throw report.error;
+    }
+  }
   const upToDate = new Set(fresh.data.map(keyOf));
   const companies = wanted.filter(
     (s) => isEuropean(s) && s.asset_type === "action" && !upToDate.has(keyOf(s)),
@@ -357,7 +395,12 @@ async function scanStock(
   { day, days, people }: Scan,
   options?: { anyDay?: boolean },
 ): Promise<{ error: string | null; signals: number; lastBar?: string | undefined }> {
-  const answer = await fetchDailyBars(stock, twelveDataKey(), days);
+  let answer: {bars: Bar[]} | {error: string};
+  const reuse = stock.currency === "EUR" ? await supabaseAdmin.from("market_ingestion").select("updated_at,state").eq("market","europe").maybeSingle() : null;
+  if(reuse?.error)throw reuse.error;
+  const saved = reuse?.data?.updated_at.slice(0,10)===day ? await supabaseAdmin.from("market_history").select("date,high,low,close,volume").eq("market","europe").eq("symbol",stock.symbol).eq("exchange",stock.exchange).order("date",{ascending:false}).limit(Math.min(days,1000)) : null;
+  if(saved?.error)throw saved.error;
+  answer=saved?.data.length && saved.data.length >= Math.min(days,300) ? {bars:saved.data.reverse()} : await fetchDailyBars(stock,twelveDataKey(),days);
   if ("error" in answer) return { error: answer.error, signals: 0 };
   const { bars } = answer;
   const lastBar = bars.at(-1)?.date;
@@ -415,6 +458,7 @@ export async function publishSignal({
     currency: stock.currency,
     asset_type: stock.asset_type,
     on_demand: stock.only !== undefined,
+    preselected: stock.preselected === true && !(stock.watchers ?? []).includes(userId),
     direction: "achat",
     signal_type: signal.type,
     entry_price: signal.entry_price,

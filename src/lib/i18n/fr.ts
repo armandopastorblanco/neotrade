@@ -18,6 +18,28 @@ type BreakoutTexts = Record<"close" | "high" | "volume" | "threshold", string> &
 
 // French is the source language: en.ts and es.ts must provide the same keys.
 export const fr = {
+  preselection: {
+    title: "Présélection quotidienne",
+    badge: "Présélection",
+    us: "États-Unis",
+    europe: "Europe",
+    examined: "Titres examinés",
+    candidates: "Candidats",
+    signals: "Signaux du jour",
+    admin: "Référence européenne",
+    add: "Ajouter un titre vérifié",
+    empty: "Aucune présélection terminée.",
+    hint: "La sélection des dernières séances précède le scan de 7h. Les règles de signal restent inchangées.",
+    referenceHint: "Seuls les titres dont le nom, les cours et la devise ont été vérifiés sont utilisés.",
+    rejected: "Titres refusés",
+    error: "Le nom, la devise ou les cours du titre n’ont pas pu être confirmés.",
+    referencePending: "Entreprises en attente de vérification",
+    state: {"pending": "En attente", "loading": "Historique en cours", "ready": "Réussie", "partial": "Partielle", "failed": "En échec", "disabled": "Désactivée"} as Record<string, string>,
+    reason: { "budget": "Plafond de lectures atteint : certains titres seront repris au prochain scan","reference": "Références Massive indisponibles", "history": "Historique Massive indisponible", "splits": "Historique après division indisponible", "unavailable": "Certains cours sont indisponibles"} as Record<string, string>,
+    progress: (n: number) => `Historique US : ${n}/300 séances`,
+    reduced: (n: number) => `${n} candidats US écartés pour respecter le plafond de lectures`,
+    date: (date: string) => `Dernière présélection : ${date}`,
+  },
   common: {
     retry: "Réessayer",
     home: "Retour à l'accueil",
@@ -412,6 +434,13 @@ export const fr = {
     } as Record<string, string>,
   },
   rules: {
+    preselection_min_price: "Cours minimum",
+    preselection_us_liquidity: "Liquidité quotidienne US (USD)",
+    preselection_europe_liquidity: "Liquidité quotidienne Europe (EUR)",
+    preselection_distance_percent: "Distance maximale (%)",
+    preselection_us_limit: "Candidats US, au maximum",
+    preselection_europe_limit: "Candidats Europe, au maximum",
+
     calculator_capital: "Capital du calculateur",
     analysis_rsi_threshold: "Analyse technique : RSI maximal",
     analysis_extension_percent: "Analyse technique : écart maximal à la MM50",
@@ -1284,6 +1313,17 @@ export const fr = {
     shares: (quantity: string) => `${quantity} actions`,
   },
   portfolio: {
+    quotes: {
+      stopDistance: "Écart au stop", targetDistance: "Écart à l’objectif",
+      refresh: "Actualiser les cours", refreshing: "Actualisation…",
+      updated: (date: string) => `Dernière actualisation des cours : ${date}`,
+      report: (updated: number, failed: number) => `${updated} cours mis à jour · ${failed} échecs`,
+      failed: (titles: string) => `Anciens cours conservés : ${titles}`,
+      rateKept: "Taux EUR/USD indisponible : dernier taux conservé.",
+      at: (date: string) => `Cours à ${date}`, close: (date: string) => `Clôture du ${date}`,
+      kept: (date: string) => `Cours du ${date} · actualisation impossible`,
+    },
+
     total: "Valeur du portefeuille",
     partial: "Valeur partielle",
     invested: "Valeur des positions",

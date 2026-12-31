@@ -1,14 +1,14 @@
 import { createWorkflow } from "@lovable.dev/workflows-sdk";
 
-import { scanBourseV2 } from "./v2";
+import { scanBourseV3 } from "./v3";
 
 export const scanBourse = createWorkflow({
   id: "scan-bourse",
-  version: "v3",
+  version: "v4",
   description:
     "Lit les cours quotidiens des actions de l'univers et publie les signaux d'achat et de vente.",
 })
-  .previousVersions([scanBourseV2])
+  .previousVersions([scanBourseV3])
   .handler(async (ctx) => {
     const plan = await ctx.step(
       "load-universe",
@@ -20,8 +20,9 @@ export const scanBourse = createWorkflow({
           description: `Lit la liste des titres à analyser et les Réglages de chaque personne, avec leur version.
 - Ajoute les titres hors de la liste pour lesquels une personne attend un signal, et ceux dont un signal trouvé pendant une analyse est encore actif.
 - Laisse de côté les places de cotation et les types d'actifs que personne n'a activés, sauf un titre dont un signal est encore actif.
-- Prend au plus 790 actions, pour rester sous la limite quotidienne de la formule gratuite de Twelve Data.
-- Clôture les signaux actifs des actions retirées de la liste.`,
+- Ajoute les candidats de la présélection, la Watchlist et les positions détenues sans doublon.
+- Réduit les candidats US selon les crédits réellement disponibles chez Twelve Data.
+- Garde les titres dont un signal reste actif jusqu’à sa clôture.`,
         },
       },
     );

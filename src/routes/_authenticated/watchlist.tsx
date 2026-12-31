@@ -16,6 +16,8 @@ import { z } from "zod";
 import { AnalysisSearch, StockSearch } from "@/components/analysis-search";
 import { ChartButton } from "@/components/chart-button";
 import { Choice, TextField } from "@/components/fields";
+import { PreselectionStatus } from "@/components/preselection-status";
+import { preselectionQuery, referencesQuery, referenceRequestsQuery } from "@/lib/preselection-data";
 import { PageHeader } from "@/components/page-header";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/route-states";
 import { Stars } from "@/components/stars";
@@ -61,6 +63,9 @@ export const Route = createFileRoute("/_authenticated/watchlist")({
   head: () => pageMeta("watchlist"),
   loader: ({ context: { queryClient } }) =>
     Promise.all([
+      queryClient.ensureQueryData(preselectionQuery),
+      queryClient.ensureQueryData(referencesQuery),
+      queryClient.ensureQueryData(referenceRequestsQuery),
       queryClient.ensureQueryData(watchlistQuery),
       queryClient.ensureQueryData(universeQuery),
       queryClient.ensureQueryData(isAdminQuery),
@@ -103,6 +108,7 @@ function WatchlistPage() {
           <WatchedAssets />
         </TabsContent>
         <TabsContent value="univers" className="mt-5">
+          <PreselectionStatus />
           <UniverseList />
         </TabsContent>
       </Tabs>

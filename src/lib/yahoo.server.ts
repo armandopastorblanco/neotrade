@@ -81,7 +81,11 @@ const chartSchema = z.object({
   chart: z.object({
     result: z.array(
       z.object({
-        meta: z.object({ currency: z.string(), regularMarketPrice: z.number().positive() }),
+        meta: z.object({
+          currency: z.string(), regularMarketPrice: z.number().positive(),
+          regularMarketTime: z.number().optional(),
+          currentTradingPeriod: z.object({ regular: z.object({ start: z.number(), end: z.number() }) }).optional(),
+        }),
         events: z
           .object({
             splits: z
@@ -106,6 +110,8 @@ export interface Quote {
   currency: string;
   /** Share splits of the last three years: how many new shares replaced each old one. */
   splits: { date: string; ratio: number }[];
+  pricedAt?: string;
+  marketOpen?: boolean;
 }
 
 export async function readQuote(symbol: string): Promise<Quote | null> {
@@ -122,6 +128,8 @@ export async function readQuote(symbol: string): Promise<Quote | null> {
   return {
     price: pence ? regularMarketPrice / 100 : regularMarketPrice,
     currency: pence ? "GBP" : currency,
+    ...(chart.meta.regularMarketTime ? { pricedAt: new Date(chart.meta.regularMarketTime * 1000).toISOString() } : {}),
+    ...(chart.meta.currentTradingPeriod ? { marketOpen: Date.now() >= chart.meta.currentTradingPeriod.regular.start * 1000 && Date.now() < chart.meta.currentTradingPeriod.regular.end * 1000 } : {}),
     splits: Object.values(chart.events?.splits ?? {}).map((s) => ({
       date: new Date(s.date * 1000).toISOString().slice(0, 10),
       ratio: s.numerator / s.denominator,

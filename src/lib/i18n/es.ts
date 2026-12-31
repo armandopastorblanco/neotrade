@@ -1,6 +1,28 @@
 import type { Messages } from "./fr";
 
 export const es: Messages = {
+  preselection: {
+    title: "Preselección diaria",
+    badge: "Preselección",
+    us: "Estados Unidos",
+    europe: "Europa",
+    examined: "Títulos examinados",
+    candidates: "Candidatos",
+    signals: "Señales del día",
+    admin: "Referencia europea",
+    add: "Añadir un título verificado",
+    empty: "Ninguna preselección terminada.",
+    hint: "La selección de las últimas sesiones precede al escaneo de las 7. Las reglas de señal no cambian.",
+    referenceHint: "Solo se usan títulos con nombre, cotizaciones y divisa verificados.",
+    rejected: "Títulos rechazados",
+    error: "No se pudo confirmar el nombre, la divisa o las cotizaciones del título.",
+    referencePending: "Empresas pendientes de verificación",
+    state: {"pending": "Pendiente", "loading": "Historial en curso", "ready": "Correcta", "partial": "Parcial", "failed": "Fallida", "disabled": "Desactivada"} as Record<string, string>,
+    reason: { "budget": "Límite de lecturas alcanzado: algunos títulos se retomarán en el siguiente escaneo","reference": "Referencias Massive no disponibles", "history": "Historial Massive no disponible", "splits": "Historial tras división no disponible", "unavailable": "Algunas cotizaciones no están disponibles"} as Record<string, string>,
+    progress: (n: number) => `Historial EE. UU.: ${n}/300 sesiones`,
+    reduced: (n: number) => `${n} candidatos de EE. UU. excluidos para respetar el límite de lecturas`,
+    date: (date: string) => `Última preselección: ${date}`,
+  },
   common: {
     retry: "Reintentar",
     home: "Volver al inicio",
@@ -390,6 +412,13 @@ export const es: Messages = {
     },
   },
   rules: {
+    preselection_min_price: "Cotización mínima",
+    preselection_us_liquidity: "Liquidez diaria EE. UU. (USD)",
+    preselection_europe_liquidity: "Liquidez diaria Europa (EUR)",
+    preselection_distance_percent: "Distancia máxima (%)",
+    preselection_us_limit: "Máximo de candidatos EE. UU.",
+    preselection_europe_limit: "Máximo de candidatos Europa",
+
     calculator_capital: "Capital de la calculadora",
     analysis_rsi_threshold: "Análisis técnico: RSI máximo",
     analysis_extension_percent: "Análisis técnico: distancia máxima sobre la media de 50 días",
@@ -1231,6 +1260,17 @@ export const es: Messages = {
     shares: (quantity) => `${quantity} acciones`,
   },
   portfolio: {
+    quotes: {
+      stopDistance: "Distancia al stop", targetDistance: "Distancia al objetivo",
+      refresh: "Actualizar cotizaciones", refreshing: "Actualizando…",
+      updated: (date: string) => `Última actualización de cotizaciones: ${date}`,
+      report: (updated: number, failed: number) => `${updated} cotizaciones actualizadas · ${failed} fallos`,
+      failed: (titles: string) => `Cotizaciones anteriores conservadas: ${titles}`,
+      rateKept: "EUR/USD no disponible: se conserva el cambio anterior.",
+      at: (date: string) => `Cotización a ${date}`, close: (date: string) => `Cierre del ${date}`,
+      kept: (date: string) => `Cotización del ${date} · actualización fallida`,
+    },
+
     total: "Valor de la cartera",
     partial: "Valor parcial",
     invested: "Valor de las posiciones",

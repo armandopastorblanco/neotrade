@@ -148,6 +148,41 @@
       "when": 1798709154827,
       "tag": "0020_open_portfolio_sources",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798713325290,
+      "tag": "0021_track_portfolio_quote_updates",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798713397323,
+      "tag": "0022_create_market_preselection",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798713517988,
+      "tag": "0023_seed_european_reference_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798713595290,
+      "tag": "0024_cap_daily_candidates",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798713940363,
+      "tag": "0025_track_reference_price_reads",
+      "breakpoints": true
     }
   ]
 }

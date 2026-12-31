@@ -1,5 +1,6 @@
-import { defineSchedule, registerWorkflows, weekly } from "@lovable.dev/workflows-sdk";
+import { defineSchedule, registerWorkflows, weekly, hourly } from "@lovable.dev/workflows-sdk";
 
+import { preselection } from "./preselection";
 import { envoiAlertes } from "./envoi-alertes";
 import { scanBourse } from "./scan-bourse";
 import { synchroPortefeuille } from "./synchro-portefeuille";
@@ -37,7 +38,9 @@ const mondaySync = defineSchedule({
   overlapPolicy: "skip",
 });
 
+const preselectionSchedule = defineSchedule({ id: "preselection-reprise", workflow: preselection, cadence: hourly(), timeZone: "Europe/Paris", input: {}, overlapPolicy: "skip" });
+
 export default registerWorkflows({
-  workflows: [scanBourse, envoiAlertes, synchroPortefeuille],
-  triggers: [morningScan, alertHours, mondaySync],
+  workflows: [preselection, scanBourse, envoiAlertes, synchroPortefeuille],
+  triggers: [preselectionSchedule, morningScan, alertHours, mondaySync],
 });

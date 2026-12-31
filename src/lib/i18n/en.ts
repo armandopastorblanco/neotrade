@@ -1,6 +1,28 @@
 import type { Messages } from "./fr";
 
 export const en: Messages = {
+  preselection: {
+    title: "Daily preselection",
+    badge: "Preselection",
+    us: "United States",
+    europe: "Europe",
+    examined: "Stocks examined",
+    candidates: "Candidates",
+    signals: "Today’s signals",
+    admin: "European reference list",
+    add: "Add a verified stock",
+    empty: "No completed preselection.",
+    hint: "Selection of the latest sessions precedes the 7 am scan. Signal rules are unchanged.",
+    referenceHint: "Only stocks with verified names, prices and currency are used.",
+    rejected: "Rejected stocks",
+    error: "The stock’s name, currency or prices could not be confirmed.",
+    referencePending: "Companies awaiting verification",
+    state: {"pending": "Pending", "loading": "History loading", "ready": "Successful", "partial": "Partial", "failed": "Failed", "disabled": "Disabled"} as Record<string, string>,
+    reason: { "budget": "Reading limit reached: some stocks will resume on the next scan","reference": "Massive reference data unavailable", "history": "Massive history unavailable", "splits": "Post-split history unavailable", "unavailable": "Some prices are unavailable"} as Record<string, string>,
+    progress: (n: number) => `US history: ${n}/300 sessions`,
+    reduced: (n: number) => `${n} US candidates omitted to respect the reading limit`,
+    date: (date: string) => `Last preselection: ${date}`,
+  },
   common: {
     retry: "Try again",
     home: "Back to home",
@@ -369,6 +391,13 @@ export const en: Messages = {
     },
   },
   rules: {
+    preselection_min_price: "Minimum price",
+    preselection_us_liquidity: "US daily liquidity (USD)",
+    preselection_europe_liquidity: "European daily liquidity (EUR)",
+    preselection_distance_percent: "Maximum distance (%)",
+    preselection_us_limit: "Maximum US candidates",
+    preselection_europe_limit: "Maximum European candidates",
+
     calculator_capital: "Calculator capital",
     analysis_rsi_threshold: "Technical analysis: maximum RSI",
     analysis_extension_percent: "Technical analysis: maximum gap above the 50-day average",
@@ -1197,6 +1226,17 @@ export const en: Messages = {
     shares: (quantity) => `${quantity} shares`,
   },
   portfolio: {
+    quotes: {
+      stopDistance: "Distance to stop", targetDistance: "Distance to target",
+      refresh: "Refresh prices", refreshing: "Refreshing…",
+      updated: (date: string) => `Last price refresh: ${date}`,
+      report: (updated: number, failed: number) => `${updated} prices updated · ${failed} failed`,
+      failed: (titles: string) => `Previous prices kept: ${titles}`,
+      rateKept: "EUR/USD unavailable: previous exchange rate kept.",
+      at: (date: string) => `Price at ${date}`, close: (date: string) => `Close on ${date}`,
+      kept: (date: string) => `Price from ${date} · refresh failed`,
+    },
+
     total: "Portfolio value",
     partial: "Partial value",
     invested: "Value of positions",

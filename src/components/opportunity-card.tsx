@@ -166,9 +166,10 @@ export function OpportunityCard({
             {o.name}, {m.assetType[o.asset_type]}
           </p>
         </header>
-        {(o.signal_type || o.close_reason || held) && (
+        {(o.signal_type || o.close_reason || held || o.preselected) && (
           <ul className="mt-2.5 flex flex-wrap gap-1.5 text-xs font-medium">
             {held && <HeldBadge />}
+            {o.preselected && <li className="rounded-md border border-primary px-2 py-1 text-primary">{m.preselection.badge}</li>}
             {o.signal_type && (
               <li className="rounded-md bg-secondary px-2 py-1">
                 {m.opportunities.signal[o.signal_type]}

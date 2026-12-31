@@ -1,0 +1,1 @@
+ALTER TABLE public.reference_universe ADD COLUMN last_read_at timestamptz, ADD COLUMN last_error text;

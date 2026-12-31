@@ -21,7 +21,7 @@ import {
   type Valuation,
 } from "@/lib/portfolio/compute";
 import { sectorOf } from "@/lib/sectors";
-import { readHistory, readProfile, type PriceHistory } from "@/lib/yahoo.server";
+import { readHistory, readProfile, readQuote, type PriceHistory } from "@/lib/yahoo.server";
 
 type Mapping = Tables<"ticker_mapping">;
 
@@ -234,6 +234,7 @@ export async function revalue(
   userId: string,
   /** First day whose movements changed: the weeks measured since then are worked out again. */
   changedSince?: string | undefined,
+  { snapshots = true } = {},
 ): Promise<{ book: Book; valuation: Valuation } | null> {
   const movements = await loadMovements(userId);
   const book = computeBook(movements);
@@ -282,7 +283,7 @@ export async function revalue(
     .lt("updated_at", now);
   if (closedError) throw closedError;
 
-  await savePoints(userId, movements, mappings, usdCloses, book, valuation, changedSince);
+  if (snapshots) await savePoints(userId, movements, mappings, usdCloses, book, valuation, changedSince);
 
   const total = valuation.totalEur;
   const { error: syncError } = await supabaseAdmin
@@ -444,4 +445,39 @@ export async function addTicker(
       if (undoError) console.error("The empty association stays", undoError.message);
     }
   }
+}
+
+
+/** Always fetches every held quote; never reads a sheet, never checks or closes sell cards. */
+export async function refreshHeldQuotes(userId: string, { value = true } = {}) {
+  const startedAt = new Date().toISOString();
+  const movements = await loadMovements(userId);
+  const held = new Set(computeBook(movements).open.map(titleKey));
+  const mappings = (await loadMappings(userId)).filter((row) => held.has(titleKey(row)));
+  let updated = 0;
+  const failed: string[] = [];
+  await inGroups(mappings, async (row) => {
+    const quote = row.symbol ? await readQuote(row.symbol).catch(() => null) : null;
+    const valid = quote && quote.currency === row.currency && quote.pricedAt && quote.price > 0;
+    const fallback = !valid && row.currency === "USD" && row.symbol ? await americanPrice(row.symbol) : null;
+    const price = valid ? quote.price : fallback?.price;
+    const pricedAt = valid ? quote.pricedAt : fallback?.pricedAt;
+    if (price === undefined || !pricedAt) failed.push(row.ticker);
+    else updated += 1;
+    const { error } = await supabaseAdmin.from("ticker_mapping").update({
+      quote_checked_at: startedAt, quote_failed: price === undefined || !pricedAt,
+      ...(price !== undefined && pricedAt ? { last_price: price, priced_at: pricedAt, quote_market_open: valid ? quote.marketOpen ?? null : null } : {}),
+    }).eq("user_id", userId).eq("ticker", row.ticker).eq("currency", row.currency);
+    if (error) throw error;
+  });
+  // A fresh FX request is made even for an all-EUR portfolio.
+  const rate = await readExchangeRate("EUR", "USD");
+  const report = { updated, failed: failed.sort(), rateUpdated: rate !== null, startedAt };
+  const saved = await supabaseAdmin.from("portfolio_sync").upsert({
+    user_id: userId, quotes_updated_at: new Date().toISOString(), quotes_report: report,
+    ...(rate !== null ? { usd_rate: rate } : {}),
+  }, { onConflict: "user_id" });
+  if (saved.error) throw saved.error;
+  if (value) await revalue(userId, undefined, { snapshots: false });
+  return report;
 }
