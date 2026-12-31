@@ -1,0 +1,333 @@
+{
+  "manifestVersion": 1,
+  "sdkVersion": "1.4.1",
+  "workflowId": "preselection",
+  "description": "Constitue l’historique US avec reprise puis choisit les candidats US et européens avant le scan du matin.",
+  "workflowVersion": "v1",
+  "triggers": [
+    {
+      "id": "preselection-reprise",
+      "schedule": {
+        "cadence": {
+          "hourly": {}
+        },
+        "timeZone": "Europe/Paris",
+        "enabled": true,
+        "overlapPolicy": "skip",
+        "input": {}
+      }
+    }
+  ],
+  "graph": {
+    "source": "inferred",
+    "scope": "handler",
+    "complete": true,
+    "nodes": [
+      {
+        "id": "node-0",
+        "label": "Préparer la présélection",
+        "step": {
+          "stepId": "prepare",
+          "description": "Prépare la reprise de l’historique US. La sélection des dernières séances se fait du mardi au samedi à 3h, avant le scan de 7h.",
+          "executionPolicy": {
+            "maxAttempts": 1,
+            "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_EXPONENTIAL",
+            "retryBaseMs": 500,
+            "hasCustomShouldRetry": false
+          }
+        }
+      },
+      {
+        "id": "node-1",
+        "label": "Vérifier les références US",
+        "step": {
+          "stepId": "us-reference",
+          "description": "Actualise une fois par semaine les actions ordinaires du Nasdaq et du NYSE auprès de Massive. Un échec n’interrompt pas le marché européen.",
+          "executionPolicy": {
+            "maxAttempts": 1,
+            "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_EXPONENTIAL",
+            "retryBaseMs": 500,
+            "hasCustomShouldRetry": false,
+            "timeoutMs": 600000
+          }
+        }
+      },
+      {
+        "id": "node-2",
+        "label": "Reprise de l’historique",
+        "loop": {
+          "groupId": "history",
+          "step": {
+            "stepIdTemplate": "history-{part.id}",
+            "description": "Ajoute les séances US en reprenant la dernière date enregistrée, sans dépasser cinq requêtes par minute. Aucun candidat US avant 300 séances complètes.",
+            "executionPolicy": {
+              "maxAttempts": 1,
+              "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_EXPONENTIAL",
+              "retryBaseMs": 500,
+              "hasCustomShouldRetry": false,
+              "timeoutMs": 300000
+            }
+          }
+        }
+      },
+      {
+        "id": "node-3",
+        "label": "Préparer les références européennes",
+        "step": {
+          "stepId": "europe-requests",
+          "description": "Prend les entreprises publiées encore en attente. Aucun symbole n’est admis avant vérification du nom, de la devise et des cours.",
+          "executionPolicy": {
+            "maxAttempts": 1,
+            "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_EXPONENTIAL",
+            "retryBaseMs": 500,
+            "hasCustomShouldRetry": false
+          }
+        }
+      },
+      {
+        "id": "node-4",
+        "label": "Référence européenne",
+        "loop": {
+          "groupId": "verification",
+          "step": {
+            "stepIdTemplate": "verify-{group.id}",
+            "description": "Recherche les titres sur les six places européennes et admet seulement ceux dont les cours, le nom et la devise correspondent. Les refus restent consultables par l’administrateur.",
+            "executionPolicy": {
+              "maxAttempts": 1,
+              "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_EXPONENTIAL",
+              "retryBaseMs": 500,
+              "hasCustomShouldRetry": false,
+              "timeoutMs": 300000
+            }
+          }
+        }
+      },
+      {
+        "id": "node-5",
+        "label": "Présélection du matin",
+        "branch": {
+          "branchId": "daily",
+          "condition": "plan.daily",
+          "description": "Présélection du matin"
+        }
+      },
+      {
+        "id": "node-6",
+        "label": "Lire la dernière séance",
+        "step": {
+          "stepId": "us-latest",
+          "description": "Ajoute les dernières séances américaines manquantes. Le scan fixe reste disponible en cas d’échec.",
+          "executionPolicy": {
+            "maxAttempts": 1,
+            "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_EXPONENTIAL",
+            "retryBaseMs": 500,
+            "hasCustomShouldRetry": false,
+            "timeoutMs": 600000
+          }
+        }
+      },
+      {
+        "id": "node-7",
+        "label": "Détecter les divisions",
+        "step": {
+          "stepId": "us-splits",
+          "description": "Consulte les opérations sur titres de Massive et repère les historiques à recharger.",
+          "executionPolicy": {
+            "maxAttempts": 1,
+            "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_EXPONENTIAL",
+            "retryBaseMs": 500,
+            "hasCustomShouldRetry": false,
+            "timeoutMs": 300000
+          }
+        }
+      },
+      {
+        "id": "node-8",
+        "label": "Divisions d’actions",
+        "loop": {
+          "groupId": "splits",
+          "step": {
+            "stepIdTemplate": "split-{split.id}",
+            "description": "Recharge l’historique ajusté du titre concerné avant de le présélectionner.",
+            "executionPolicy": {
+              "maxAttempts": 1,
+              "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_EXPONENTIAL",
+              "retryBaseMs": 500,
+              "hasCustomShouldRetry": false,
+              "timeoutMs": 120000
+            }
+          }
+        }
+      },
+      {
+        "id": "node-9",
+        "label": "Préparer les cours européens",
+        "step": {
+          "stepId": "europe-groups",
+          "description": "Prend jusqu’à 400 titres européens vérifiés et activés.",
+          "executionPolicy": {
+            "maxAttempts": 1,
+            "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_EXPONENTIAL",
+            "retryBaseMs": 500,
+            "hasCustomShouldRetry": false
+          }
+        }
+      },
+      {
+        "id": "node-10",
+        "label": "Cours européens",
+        "loop": {
+          "groupId": "europe",
+          "step": {
+            "stepIdTemplate": "europe-{group.id}",
+            "description": "Lit les cours avec la source européenne du scan. Attend deux secondes entre titres, refait une seule lecture en cas d’échec et ajoute uniquement les séances manquantes.",
+            "executionPolicy": {
+              "maxAttempts": 1,
+              "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_EXPONENTIAL",
+              "retryBaseMs": 500,
+              "hasCustomShouldRetry": false,
+              "timeoutMs": 300000
+            }
+          }
+        }
+      },
+      {
+        "id": "node-11",
+        "label": "Résumer les lectures européennes",
+        "step": {
+          "stepId": "europe-summary",
+          "description": "Enregistre les titres lus et les échecs sans empêcher le scan de tourner sur l’univers fixe.",
+          "executionPolicy": {
+            "maxAttempts": 1,
+            "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_EXPONENTIAL",
+            "retryBaseMs": 500,
+            "hasCustomShouldRetry": false
+          }
+        }
+      },
+      {
+        "id": "node-12",
+        "label": "Préparer les candidats",
+        "step": {
+          "stepId": "selection-plan",
+          "description": "Prépare les titres dont l’historique est disponible, sans charger tout l’historique de marché à la fois.",
+          "executionPolicy": {
+            "maxAttempts": 1,
+            "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_EXPONENTIAL",
+            "retryBaseMs": 500,
+            "hasCustomShouldRetry": false
+          }
+        }
+      },
+      {
+        "id": "node-13",
+        "label": "Candidats par marché",
+        "loop": {
+          "groupId": "candidates",
+          "step": {
+            "stepIdTemplate": "select-{group.id}",
+            "description": "Applique la liquidité, la tendance du scan et la proximité de la moyenne mobile ou du plus haut aux réglages de chaque personne. Ne modifie aucun signal.",
+            "executionPolicy": {
+              "maxAttempts": 1,
+              "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_EXPONENTIAL",
+              "retryBaseMs": 500,
+              "hasCustomShouldRetry": false,
+              "timeoutMs": 300000
+            }
+          }
+        }
+      },
+      {
+        "id": "node-14",
+        "label": "Appliquer les plafonds",
+        "step": {
+          "stepId": "finish",
+          "description": "Classe les candidats par liquidité et applique les plafonds personnels, 150 aux US et 100 en Europe par défaut. Enregistre le bilan et l’état de chaque marché.",
+          "executionPolicy": {
+            "maxAttempts": 1,
+            "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_EXPONENTIAL",
+            "retryBaseMs": 500,
+            "hasCustomShouldRetry": false
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "source": "node-0",
+        "target": "node-1",
+        "order": {}
+      },
+      {
+        "source": "node-1",
+        "target": "node-2",
+        "order": {}
+      },
+      {
+        "source": "node-2",
+        "target": "node-3",
+        "order": {}
+      },
+      {
+        "source": "node-3",
+        "target": "node-4",
+        "order": {}
+      },
+      {
+        "source": "node-4",
+        "target": "node-5",
+        "order": {}
+      },
+      {
+        "source": "node-5",
+        "target": "node-6",
+        "branch": {
+          "outcome": true
+        }
+      },
+      {
+        "source": "node-6",
+        "target": "node-7",
+        "order": {}
+      },
+      {
+        "source": "node-7",
+        "target": "node-8",
+        "order": {}
+      },
+      {
+        "source": "node-8",
+        "target": "node-9",
+        "order": {}
+      },
+      {
+        "source": "node-9",
+        "target": "node-10",
+        "order": {}
+      },
+      {
+        "source": "node-10",
+        "target": "node-11",
+        "order": {}
+      },
+      {
+        "source": "node-11",
+        "target": "node-12",
+        "order": {}
+      },
+      {
+        "source": "node-12",
+        "target": "node-13",
+        "order": {}
+      },
+      {
+        "source": "node-13",
+        "target": "node-14",
+        "order": {}
+      }
+    ],
+    "diagnostics": []
+  },
+  "current": true,
+  "routePath": "/api/workflows"
+}

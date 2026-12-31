@@ -2,9 +2,33 @@
   "manifestVersion": 1,
   "sdkVersion": "1.4.1",
   "workflowId": "scan-bourse",
-  "description": "Lit les cours quotidiens des actions de l'univers et publie les signaux de repli et de cassure.",
-  "workflowVersion": "v2",
-  "triggers": [],
+  "description": "Lit les cours quotidiens des actions de l'univers et publie les signaux d'achat et de vente.",
+  "workflowVersion": "v4",
+  "triggers": [
+    {
+      "id": "scan-bourse-matin",
+      "schedule": {
+        "cadence": {
+          "weekly": {
+            "days": [
+              "WORKFLOW_MANIFEST_WEEKDAY_V1_TUESDAY",
+              "WORKFLOW_MANIFEST_WEEKDAY_V1_WEDNESDAY",
+              "WORKFLOW_MANIFEST_WEEKDAY_V1_THURSDAY",
+              "WORKFLOW_MANIFEST_WEEKDAY_V1_FRIDAY",
+              "WORKFLOW_MANIFEST_WEEKDAY_V1_SATURDAY"
+            ],
+            "hours": [
+              7
+            ]
+          }
+        },
+        "timeZone": "Europe/Paris",
+        "enabled": true,
+        "overlapPolicy": "skip",
+        "input": {}
+      }
+    }
+  ],
   "graph": {
     "source": "inferred",
     "scope": "handler",
@@ -15,7 +39,7 @@
         "label": "Charger l'univers",
         "step": {
           "stepId": "load-universe",
-          "description": "Lit la liste des titres à analyser et les Réglages de chaque personne, avec leur version.\n- Ajoute les titres hors de la liste pour lesquels une personne attend un signal, et ceux dont un signal trouvé pendant une analyse est encore actif.\n- Laisse de côté les places de cotation et les types d'actifs que personne n'a activés, sauf un titre dont un signal est encore actif.\n- Prend au plus 790 actions, pour rester sous la limite quotidienne de la formule gratuite de Twelve Data.\n- Clôture les signaux actifs des actions retirées de la liste.",
+          "description": "Lit la liste des titres à analyser et les Réglages de chaque personne, avec leur version.\n- Ajoute les titres hors de la liste pour lesquels une personne attend un signal, et ceux dont un signal trouvé pendant une analyse est encore actif.\n- Laisse de côté les places de cotation et les types d'actifs que personne n'a activés, sauf un titre dont un signal est encore actif.\n- Ajoute les candidats de la présélection, la Watchlist et les positions détenues sans doublon.\n- Réduit les candidats US selon les crédits réellement disponibles chez Twelve Data.\n- Garde les titres dont un signal reste actif jusqu’à sa clôture.",
           "executionPolicy": {
             "maxAttempts": 3,
             "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_FIXED",
@@ -73,6 +97,38 @@
             }
           }
         }
+      },
+      {
+        "id": "node-4",
+        "label": "Trouver les portefeuilles",
+        "step": {
+          "stepId": "find-holders",
+          "description": "Cherche les personnes dont le portefeuille a déjà été importé.",
+          "executionPolicy": {
+            "maxAttempts": 3,
+            "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_FIXED",
+            "retryBaseMs": 5000,
+            "hasCustomShouldRetry": false
+          }
+        }
+      },
+      {
+        "id": "node-5",
+        "label": "Portefeuilles",
+        "loop": {
+          "groupId": "portfolios",
+          "step": {
+            "stepIdTemplate": "check-sales-{userId}",
+            "description": "Cherche les raisons de vendre chaque titre du portefeuille, avec les Réglages de la section Ventes.\n- Vérifie six signaux : stop touché, objectif atteint, tendance cassée, valorisation tendue, position trop lourde, fondamentaux dégradés.\n- Prend les cours que le scan vient de lire, ou ceux de Yahoo pour les autres titres.\n- Garde une seule carte par titre, avec tous ses signaux, et la retire quand il n'en reste aucun.\n- Ne montre pas de nouveau un signal ignoré ou déjà suivi d'une vente, tant qu'il n'a pas disparu.\n- Laisse la carte telle quelle quand les cours récents d'un titre sont illisibles.",
+            "executionPolicy": {
+              "maxAttempts": 3,
+              "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_FIXED",
+              "retryBaseMs": 30000,
+              "hasCustomShouldRetry": false,
+              "timeoutMs": 240000
+            }
+          }
+        }
       }
     ],
     "edges": [
@@ -90,10 +146,20 @@
         "source": "node-2",
         "target": "node-3",
         "order": {}
+      },
+      {
+        "source": "node-3",
+        "target": "node-4",
+        "order": {}
+      },
+      {
+        "source": "node-4",
+        "target": "node-5",
+        "order": {}
       }
     ],
     "diagnostics": []
   },
-  "current": false,
+  "current": true,
   "routePath": "/api/workflows"
 }
