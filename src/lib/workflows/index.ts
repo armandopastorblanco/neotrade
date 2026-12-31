@@ -38,7 +38,14 @@ const mondaySync = defineSchedule({
   overlapPolicy: "skip",
 });
 
-const preselectionSchedule = defineSchedule({ id: "preselection-reprise", workflow: preselection, cadence: hourly(), timeZone: "Europe/Paris", input: {}, overlapPolicy: "skip" });
+const preselectionSchedule = defineSchedule({
+  id: "preselection-reprise",
+  workflow: preselection,
+  cadence: hourly(),
+  timeZone: "Europe/Paris",
+  input: {},
+  overlapPolicy: "skip",
+});
 
 export default registerWorkflows({
   workflows: [preselection, scanBourse, envoiAlertes, synchroPortefeuille],

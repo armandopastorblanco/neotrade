@@ -1,0 +1,9 @@
+CREATE TABLE public.market_sessions (market text NOT NULL,date date NOT NULL,PRIMARY KEY(market,date)); GRANT SELECT ON public.market_sessions TO authenticated; GRANT ALL ON public.market_sessions TO service_role; ALTER TABLE public.market_sessions ENABLE ROW LEVEL SECURITY; CREATE POLICY market_sessions_read ON public.market_sessions FOR SELECT TO authenticated USING(true);
+CREATE OR REPLACE FUNCTION public.ingest_grouped_day(_date date,_rows jsonb) RETURNS integer LANGUAGE plpgsql SET search_path=public AS $$ DECLARE inserted integer; BEGIN
+INSERT INTO public.market_history(market,symbol,exchange,date,high,low,close,volume)
+SELECT 'us',r.symbol,r.exchange,_date,(j->>'h')::numeric,(j->>'l')::numeric,(j->>'c')::numeric,(j->>'v')::numeric FROM jsonb_array_elements(_rows) j JOIN public.market_reference r ON r.symbol=j->>'T' AND r.active AND r.type='CS' AND r.exchange IN ('XNAS','XNYS') WHERE (j->>'c')::numeric>0 ON CONFLICT(market,exchange,symbol,date) DO UPDATE SET high=excluded.high,low=excluded.low,close=excluded.close,volume=excluded.volume;
+GET DIAGNOSTICS inserted=ROW_COUNT;
+IF inserted>0 THEN INSERT INTO public.market_sessions(market,date) VALUES ('us',_date) ON CONFLICT DO NOTHING;
+UPDATE public.market_ingestion SET sessions=(SELECT count(*) FROM public.market_sessions WHERE market='us'),oldest_on=(SELECT min(date) FROM public.market_sessions WHERE market='us'),latest_on=(SELECT max(date) FROM public.market_sessions WHERE market='us'),updated_at=now() WHERE market='us'; END IF;
+RETURN inserted; END $$;
+REVOKE EXECUTE ON FUNCTION public.ingest_grouped_day(date,jsonb) FROM public,anon,authenticated; GRANT EXECUTE ON FUNCTION public.ingest_grouped_day(date,jsonb) TO service_role;

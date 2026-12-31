@@ -150,7 +150,9 @@ function PortfolioPage() {
         </Notice>
       )}
 
-      {syncedAt && <RefreshQuotes updatedAt={sync?.quotes_updated_at ?? null} report={sync?.quotes_report} />}
+      {syncedAt && (
+        <RefreshQuotes updatedAt={sync?.quotes_updated_at ?? null} report={sync?.quotes_report} />
+      )}
       {!syncedAt ? (
         <>
           <div className="mb-10 max-w-prose">

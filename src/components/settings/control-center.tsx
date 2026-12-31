@@ -84,7 +84,15 @@ const FIELDS: Record<string, (keyof Preferences)[]> = {
     "max_sector_percent",
   ],
   reward: ["min_reward_risk", "reward_multiple", "atr_multiple"],
-  markets: ["scan_exchanges", "preselection_min_price", "preselection_us_liquidity", "preselection_europe_liquidity", "preselection_distance_percent", "preselection_us_limit", "preselection_europe_limit"],
+  markets: [
+    "scan_exchanges",
+    "preselection_min_price",
+    "preselection_us_liquidity",
+    "preselection_europe_liquidity",
+    "preselection_distance_percent",
+    "preselection_us_limit",
+    "preselection_europe_limit",
+  ],
   signals: ["volume_threshold", "min_market_cap", ...ADVANCED],
   sales: [
     "trailing_atr_multiple",
@@ -410,10 +418,27 @@ export function ControlCenter() {
           <div className="space-y-3 border-t pt-4">
             <h3 className="font-semibold">{m.preselection.title}</h3>
             <p className="text-xs text-muted-foreground">{m.preselection.hint}</p>
-            <SwitchRow label={m.preselection.us} checked={draft.preselection_us} onChange={(preselection_us) => set({preselection_us})} />
-            <SwitchRow label={m.preselection.europe} checked={draft.preselection_europe} onChange={(preselection_europe) => set({preselection_europe})} />
+            <SwitchRow
+              label={m.preselection.us}
+              checked={draft.preselection_us}
+              onChange={(preselection_us) => set({ preselection_us })}
+            />
+            <SwitchRow
+              label={m.preselection.europe}
+              checked={draft.preselection_europe}
+              onChange={(preselection_europe) => set({ preselection_europe })}
+            />
             <div className="grid gap-4 sm:grid-cols-2">
-              {(["preselection_min_price", "preselection_us_liquidity", "preselection_europe_liquidity", "preselection_distance_percent", "preselection_us_limit", "preselection_europe_limit"] as const).map((key) => number(key))}
+              {(
+                [
+                  "preselection_min_price",
+                  "preselection_us_liquidity",
+                  "preselection_europe_liquidity",
+                  "preselection_distance_percent",
+                  "preselection_us_limit",
+                  "preselection_europe_limit",
+                ] as const
+              ).map((key) => number(key))}
             </div>
           </div>
           <fieldset>

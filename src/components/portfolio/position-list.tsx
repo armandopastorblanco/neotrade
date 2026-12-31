@@ -11,7 +11,14 @@ import { TechnicalAnalysisButton } from "@/components/portfolio/technical-analys
 import { nameOf, TitleName, tone, type MappingsByKey } from "@/components/portfolio/shared";
 import { Stars } from "@/components/stars";
 import type { Opportunity, PositionLevels } from "@/lib/data";
-import { formatDate, formatDateTime, formatMoney, formatNumber, formatPercent, formatPrice } from "@/lib/format";
+import {
+  formatDate,
+  formatDateTime,
+  formatMoney,
+  formatNumber,
+  formatPercent,
+  formatPrice,
+} from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { titleKey, totalWithDividends, type ValuedPosition } from "@/lib/portfolio/compute";
 import { positionTarget } from "@/lib/portfolio/targets";
@@ -59,9 +66,17 @@ export function PositionList({
         ) : (
           <>
             {formatPrice(p.price, p.currency)}
-            {byKey.get(titleKey(p))?.priced_at && <span className={`block max-w-40 text-xs whitespace-normal ${byKey.get(titleKey(p))?.quote_failed ? "text-loss" : "text-muted-foreground"}`}>
-              {byKey.get(titleKey(p))?.quote_failed ? m.portfolio.quotes.kept(formatDateTime(byKey.get(titleKey(p))!.priced_at!)) : byKey.get(titleKey(p))?.quote_market_open !== false ? m.portfolio.quotes.at(formatDateTime(byKey.get(titleKey(p))!.priced_at!)) : m.portfolio.quotes.close(formatDateTime(byKey.get(titleKey(p))!.priced_at!))}
-            </span>}
+            {byKey.get(titleKey(p))?.priced_at && (
+              <span
+                className={`block max-w-40 text-xs whitespace-normal ${byKey.get(titleKey(p))?.quote_failed ? "text-loss" : "text-muted-foreground"}`}
+              >
+                {byKey.get(titleKey(p))?.quote_failed
+                  ? m.portfolio.quotes.kept(formatDateTime(byKey.get(titleKey(p))!.priced_at!))
+                  : byKey.get(titleKey(p))?.quote_market_open !== false
+                    ? m.portfolio.quotes.at(formatDateTime(byKey.get(titleKey(p))!.priced_at!))
+                    : m.portfolio.quotes.close(formatDateTime(byKey.get(titleKey(p))!.priced_at!))}
+              </span>
+            )}
           </>
         ),
       value: (
@@ -112,44 +127,52 @@ export function PositionList({
       levels.targets,
       followed,
     );
-    const trailing = held.stocks.find((s) => s.ticker === p.ticker && s.currency === p.currency && s.openedOn === p.openedOn)?.trailingStop ?? null;
+    const trailing =
+      held.stocks.find(
+        (s) => s.ticker === p.ticker && s.currency === p.currency && s.openedOn === p.openedOn,
+      )?.trailingStop ?? null;
     const effective = heldStop(trailing, stop)?.price ?? null;
     const stopGap = quoteDistance(p.price, effective);
     const targetGap = quoteDistance(p.price, target?.price ?? null);
     return (
       <div className="space-y-2">
-        <p className="text-xs text-muted-foreground">{m.portfolio.quotes.stopDistance} : {stopGap === null ? "–" : formatPercent(stopGap, true)} · {m.portfolio.quotes.targetDistance} : {targetGap === null ? "–" : formatPercent(targetGap, true)}</p>
+        <p className="text-xs text-muted-foreground">
+          {m.portfolio.quotes.stopDistance} :{" "}
+          {stopGap === null ? "–" : formatPercent(stopGap, true)} ·{" "}
+          {m.portfolio.quotes.targetDistance} :{" "}
+          {targetGap === null ? "–" : formatPercent(targetGap, true)}
+        </p>
         <div className="flex flex-wrap gap-2">
-        {mapping?.symbol && (
-          <ChartButton
+          {mapping?.symbol && (
+            <ChartButton
+              size="sm"
+              stock={{
+                symbol: mapping.symbol,
+                name: mapping.name,
+                type: "action",
+                currency: p.currency,
+              }}
+            />
+          )}
+          <OrderButton
             size="sm"
-            stock={{
-              symbol: mapping.symbol,
-              name: mapping.name,
-              type: "action",
+            draft={{
+              symbol: mapping?.symbol ?? null,
+              name: nameOf(byKey, p),
               currency: p.currency,
+              ticker: p.ticker,
+              direction: null,
             }}
           />
-        )}
-        <OrderButton
-          size="sm"
-          draft={{
-            symbol: mapping?.symbol ?? null,
-            name: nameOf(byKey, p),
-            currency: p.currency,
-            ticker: p.ticker,
-            direction: null,
-          }}
-        />
-        <TechnicalAnalysisButton position={p} name={nameOf(byKey, p)} stop={stop} />
-        <PositionLevel kind="stop" position={p} name={nameOf(byKey, p)} value={stop} />
-        <PositionLevel
-          kind="target"
-          position={p}
-          name={nameOf(byKey, p)}
-          value={target?.price ?? null}
-          fromOpportunity={target?.from === "opportunity"}
-        />
+          <TechnicalAnalysisButton position={p} name={nameOf(byKey, p)} stop={stop} />
+          <PositionLevel kind="stop" position={p} name={nameOf(byKey, p)} value={stop} />
+          <PositionLevel
+            kind="target"
+            position={p}
+            name={nameOf(byKey, p)}
+            value={target?.price ?? null}
+            fromOpportunity={target?.from === "opportunity"}
+          />
         </div>
       </div>
     );

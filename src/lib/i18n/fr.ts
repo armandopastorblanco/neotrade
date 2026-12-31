@@ -19,6 +19,8 @@ type BreakoutTexts = Record<"close" | "high" | "volume" | "threshold", string> &
 // French is the source language: en.ts and es.ts must provide the same keys.
 export const fr = {
   preselection: {
+    previewHint:
+      "Cet aperçu rejoue uniquement l’univers fixe : les candidats de la présélection et les titres hors univers n’y sont pas comptés.",
     title: "Présélection quotidienne",
     badge: "Présélection",
     us: "États-Unis",
@@ -30,12 +32,26 @@ export const fr = {
     add: "Ajouter un titre vérifié",
     empty: "Aucune présélection terminée.",
     hint: "La sélection des dernières séances précède le scan de 7h. Les règles de signal restent inchangées.",
-    referenceHint: "Seuls les titres dont le nom, les cours et la devise ont été vérifiés sont utilisés.",
+    referenceHint:
+      "Seuls les titres dont le nom, les cours et la devise ont été vérifiés sont utilisés.",
     rejected: "Titres refusés",
     error: "Le nom, la devise ou les cours du titre n’ont pas pu être confirmés.",
     referencePending: "Entreprises en attente de vérification",
-    state: {"pending": "En attente", "loading": "Historique en cours", "ready": "Réussie", "partial": "Partielle", "failed": "En échec", "disabled": "Désactivée"} as Record<string, string>,
-    reason: { "budget": "Plafond de lectures atteint : certains titres seront repris au prochain scan","reference": "Références Massive indisponibles", "history": "Historique Massive indisponible", "splits": "Historique après division indisponible", "unavailable": "Certains cours sont indisponibles"} as Record<string, string>,
+    state: {
+      pending: "En attente",
+      loading: "Historique en cours",
+      ready: "Réussie",
+      partial: "Partielle",
+      failed: "En échec",
+      disabled: "Désactivée",
+    } as Record<string, string>,
+    reason: {
+      budget: "Plafond de lectures atteint : certains titres seront repris au prochain scan",
+      reference: "Références Massive indisponibles",
+      history: "Historique Massive indisponible",
+      splits: "Historique après division indisponible",
+      unavailable: "Certains cours sont indisponibles",
+    } as Record<string, string>,
     progress: (n: number) => `Historique US : ${n}/300 séances`,
     reduced: (n: number) => `${n} candidats US écartés pour respecter le plafond de lectures`,
     date: (date: string) => `Dernière présélection : ${date}`,
@@ -1314,13 +1330,16 @@ export const fr = {
   },
   portfolio: {
     quotes: {
-      stopDistance: "Écart au stop", targetDistance: "Écart à l’objectif",
-      refresh: "Actualiser les cours", refreshing: "Actualisation…",
+      stopDistance: "Écart au stop",
+      targetDistance: "Écart à l’objectif",
+      refresh: "Actualiser les cours",
+      refreshing: "Actualisation…",
       updated: (date: string) => `Dernière actualisation des cours : ${date}`,
       report: (updated: number, failed: number) => `${updated} cours mis à jour · ${failed} échecs`,
       failed: (titles: string) => `Anciens cours conservés : ${titles}`,
       rateKept: "Taux EUR/USD indisponible : dernier taux conservé.",
-      at: (date: string) => `Cours à ${date}`, close: (date: string) => `Clôture du ${date}`,
+      at: (date: string) => `Cours à ${date}`,
+      close: (date: string) => `Clôture du ${date}`,
       kept: (date: string) => `Cours du ${date} · actualisation impossible`,
     },
 

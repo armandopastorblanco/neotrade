@@ -140,8 +140,11 @@
 ## Présélection quotidienne et cours à jour
 
 - [x] Vérifier et enregistrer l’accès Massive : cours groupés, historique ancien, références et divisions.
-- [ ] Historique partagé, reprise des 300 séances US, références et divisions ; présélection US/Europe indépendante.
-- [ ] Liste européenne vérifiée et administrable, règle pure et budgets de lectures, intégration au scan.
-- [ ] Watchlist, badge et réglages de présélection dans les trois langues.
-- [ ] Actualisation indépendante des cours, synchronisations et dates/échecs visibles, clôtures de vente inchangées.
-- [ ] Tests des règles et des parcours, vérification puis publication.
+- [x] Historique partagé, reprise des 300 séances US, références et divisions ; présélection US/Europe indépendante.
+- [x] Liste européenne administrable avec vérification préalable, règle pure et budgets de lectures, intégration au scan.
+- [x] Watchlist, badge et réglages de présélection dans les trois langues.
+- [x] Actualisation indépendante des cours, synchronisations et dates/échecs visibles, clôtures de vente inchangées.
+- [x] Tests des règles, plafonds et reprise ; essai réel de 16 cours, Sheet et cartes de vente inchangés.
+- [ ] Première exécution complète et validation de la durée : attend le prochain enregistrement des workflows, puis leur lancement. Pas de remplissage des 300 séances effectué pendant cette modification.
+- [ ] Publication : reprise horaire (24 fois/jour), présélection des dernières séances du mardi au samedi entre 3h et 3h05 Paris, avant le scan de 7h. Les 400 entreprises restent en attente de vérification.
+- EODHD Bulk non utilisé : aucune clé EODHD présente ; la source européenne reste celle du scan.

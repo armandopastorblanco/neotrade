@@ -135,7 +135,6 @@ export const analysePortfolio = createServerFn({ method: "POST" })
     },
   );
 
-
 /** Valuation only: no import and no intraday sell-signal decision. */
 export const refreshQuotesNow = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

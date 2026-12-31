@@ -311,6 +311,22 @@ export type Database = {
         }
         Relationships: []
       }
+      market_sessions: {
+        Row: {
+          date: string
+          market: string
+        }
+        ComputedFields: never
+        Insert: {
+          date: string
+          market: string
+        }
+        Update: {
+          date?: string
+          market?: string
+        }
+        Relationships: []
+      }
       market_splits: {
         Row: {
           execution_on: string

@@ -3,6 +3,7 @@ export async function readExchangeRate(from: string, to: string): Promise<number
   if (from === to) return 1;
   try {
     const response = await fetch(`https://api.frankfurter.dev/v2/rates?base=${from}&quotes=${to}`, {
+      cache: "no-store",
       signal: AbortSignal.timeout(5000),
     });
     const rates: unknown = await response.json();

@@ -6,7 +6,8 @@ export type Market = "us" | "europe";
 export function preselect(bars: Bar[], market: Market, p: Preferences) {
   const reading = readRules(bars, p);
   const last = bars.at(-1);
-  if (!reading?.trend || !last || last.close <= p.preselection_min_price || bars.length < 252) return null;
+  if (!reading?.trend || !last || last.close <= p.preselection_min_price || bars.length < 252)
+    return null;
   const liquidity = mean(bars.slice(-50).map((b) => b.volume)) * last.close;
   const threshold = market === "us" ? p.preselection_us_liquidity : p.preselection_europe_liquidity;
   if (liquidity <= threshold) return null;
@@ -17,7 +18,13 @@ export function preselect(bars: Bar[], market: Market, p: Preferences) {
   return { liquidity, reason: nearAverage <= nearHigh ? "average" : "high" };
 }
 /** Existing readings get priority; the same ticker/exchange consumes just one reading. */
-export function readingBudget<T extends { symbol: string; exchange: string }>(fixed: T[], candidates: T[], used: number, limit = 800, reserve = 10) {
+export function readingBudget<T extends { symbol: string; exchange: string }>(
+  fixed: T[],
+  candidates: T[],
+  used: number,
+  limit = 800,
+  reserve = 10,
+) {
   const key = (s: T) => `${s.exchange}:${s.symbol}`;
   const known = new Set(fixed.map(key));
   const extra = candidates.filter((c) => !known.has(key(c)) && !!known.add(key(c)));
@@ -28,16 +35,30 @@ export function readingBudget<T extends { symbol: string; exchange: string }>(fi
     if (baseKeys.has(key(s))) return false;
     baseKeys.add(key(s));
     if (!["XNAS", "XNYS"].includes(s.exchange)) return true;
-    if (slots <= 0) { fixedDeferred += 1; return false; }
-    slots -= 1; return true;
+    if (slots <= 0) {
+      fixedDeferred += 1;
+      return false;
+    }
+    slots -= 1;
+    return true;
   });
   const fixedUs = fixedAccepted.filter((s) => ["XNAS", "XNYS"].includes(s.exchange)).length;
   let remaining = slots;
   let reduced = 0;
   const accepted = extra.filter((c) => {
     if (!["XNAS", "XNYS"].includes(c.exchange)) return true;
-    if (remaining <= 0) { reduced += 1; return false; }
-    remaining -= 1; return true;
+    if (remaining <= 0) {
+      reduced += 1;
+      return false;
+    }
+    remaining -= 1;
+    return true;
   });
-  return { accepted, reduced, fixedAccepted, fixedDeferred, plannedUs: fixedUs + accepted.filter((s) => ["XNAS", "XNYS"].includes(s.exchange)).length };
+  return {
+    accepted,
+    reduced,
+    fixedAccepted,
+    fixedDeferred,
+    plannedUs: fixedUs + accepted.filter((s) => ["XNAS", "XNYS"].includes(s.exchange)).length,
+  };
 }

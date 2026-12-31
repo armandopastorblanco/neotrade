@@ -8,7 +8,13 @@ import { paysEnough, readRules, marketReading, type RuleSettings } from "@/lib/s
 /** What the opportunity card shows, live or copied with an analysis. */
 export type OpportunityView = Omit<
   Opportunity,
-  "user_id" | "is_demo" | "created_at" | "settings_version" | "reward_risk" | "on_demand" | "preselected"
+  | "user_id"
+  | "is_demo"
+  | "created_at"
+  | "settings_version"
+  | "reward_risk"
+  | "on_demand"
+  | "preselected"
 > & { preselected?: boolean };
 
 const state = z.enum(["ok", "no", "off", "unknown"]);

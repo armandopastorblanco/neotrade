@@ -66,6 +66,7 @@ export function PreviewDialog({
                   <p className="text-foreground">{texts.missing(data.missing, data.scanned)}</p>
                 )}
                 <p>{texts.note}</p>
+                <p>{m.preselection.previewHint}</p>
               </div>
             </>
           )}

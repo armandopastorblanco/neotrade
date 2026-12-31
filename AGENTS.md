@@ -54,3 +54,6 @@ use the editor.
 - Orders are never sent to a broker: `src/lib/orders.ts` and `order-match.ts` hold the pure rules, and only `orders.server.ts` links a movement to a ticket, because a wrong link would falsify a position.
 - Sell rules are pure in `src/lib/sales.ts`; `sales.server.ts` alone writes `sell_cards`, one row per position, and `portfolio_positions.trailing_stop`, because the scan, the sync and the button must agree.
 - Technical analyses keep their figures and verdict in pure `src/lib/technical-analysis.ts`; `technical-analysis.server.ts` reads prices without saving them and `technical-analysis-ai.server.ts` only words the saved figures, because the AI must never decide a level or a verdict.
+
+- Preselection lives in `src/lib/preselection/` and its durable workflow; market history is shared and server-written, candidates are owner-scoped, and signal rules remain in `scan/rules.ts`, because selection must never become a second signal engine.
+- Portfolio quote refresh reuses `yahoo.server.ts` readers and only changes valuation; sell cards continue to use complete daily bars, because intraday quotes must not decide a sale.

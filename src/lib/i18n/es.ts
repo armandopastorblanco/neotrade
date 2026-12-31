@@ -2,6 +2,8 @@ import type { Messages } from "./fr";
 
 export const es: Messages = {
   preselection: {
+    previewHint:
+      "Esta vista previa reproduce solo el universo fijo: no cuenta los candidatos de preselección ni los títulos externos al universo.",
     title: "Preselección diaria",
     badge: "Preselección",
     us: "Estados Unidos",
@@ -17,10 +19,24 @@ export const es: Messages = {
     rejected: "Títulos rechazados",
     error: "No se pudo confirmar el nombre, la divisa o las cotizaciones del título.",
     referencePending: "Empresas pendientes de verificación",
-    state: {"pending": "Pendiente", "loading": "Historial en curso", "ready": "Correcta", "partial": "Parcial", "failed": "Fallida", "disabled": "Desactivada"} as Record<string, string>,
-    reason: { "budget": "Límite de lecturas alcanzado: algunos títulos se retomarán en el siguiente escaneo","reference": "Referencias Massive no disponibles", "history": "Historial Massive no disponible", "splits": "Historial tras división no disponible", "unavailable": "Algunas cotizaciones no están disponibles"} as Record<string, string>,
+    state: {
+      pending: "Pendiente",
+      loading: "Historial en curso",
+      ready: "Correcta",
+      partial: "Parcial",
+      failed: "Fallida",
+      disabled: "Desactivada",
+    } as Record<string, string>,
+    reason: {
+      budget: "Límite de lecturas alcanzado: algunos títulos se retomarán en el siguiente escaneo",
+      reference: "Referencias Massive no disponibles",
+      history: "Historial Massive no disponible",
+      splits: "Historial tras división no disponible",
+      unavailable: "Algunas cotizaciones no están disponibles",
+    } as Record<string, string>,
     progress: (n: number) => `Historial EE. UU.: ${n}/300 sesiones`,
-    reduced: (n: number) => `${n} candidatos de EE. UU. excluidos para respetar el límite de lecturas`,
+    reduced: (n: number) =>
+      `${n} candidatos de EE. UU. excluidos para respetar el límite de lecturas`,
     date: (date: string) => `Última preselección: ${date}`,
   },
   common: {
@@ -1261,13 +1277,17 @@ export const es: Messages = {
   },
   portfolio: {
     quotes: {
-      stopDistance: "Distancia al stop", targetDistance: "Distancia al objetivo",
-      refresh: "Actualizar cotizaciones", refreshing: "Actualizando…",
+      stopDistance: "Distancia al stop",
+      targetDistance: "Distancia al objetivo",
+      refresh: "Actualizar cotizaciones",
+      refreshing: "Actualizando…",
       updated: (date: string) => `Última actualización de cotizaciones: ${date}`,
-      report: (updated: number, failed: number) => `${updated} cotizaciones actualizadas · ${failed} fallos`,
+      report: (updated: number, failed: number) =>
+        `${updated} cotizaciones actualizadas · ${failed} fallos`,
       failed: (titles: string) => `Cotizaciones anteriores conservadas: ${titles}`,
       rateKept: "EUR/USD no disponible: se conserva el cambio anterior.",
-      at: (date: string) => `Cotización a ${date}`, close: (date: string) => `Cierre del ${date}`,
+      at: (date: string) => `Cotización a ${date}`,
+      close: (date: string) => `Cierre del ${date}`,
       kept: (date: string) => `Cotización del ${date} · actualización fallida`,
     },
 

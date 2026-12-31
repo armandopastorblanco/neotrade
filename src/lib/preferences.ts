@@ -60,7 +60,8 @@ export const LIMITS = {
 export type NumberKey = keyof typeof LIMITS;
 
 export const isWhole = (key: NumberKey) =>
-  key.endsWith("_days") || key.endsWith("_limit") ||
+  key.endsWith("_days") ||
+  key.endsWith("_limit") ||
   key === "max_open_positions" ||
   key === "notification_hour" ||
   key === "max_daily_alerts";
@@ -72,7 +73,8 @@ const number = (key: NumberKey) => {
 };
 
 export const preferencesSchema = z.object({
-  preselection_us: z.boolean(), preselection_europe: z.boolean(),
+  preselection_us: z.boolean(),
+  preselection_europe: z.boolean(),
   preselection_min_price: number("preselection_min_price"),
   preselection_us_liquidity: number("preselection_us_liquidity"),
   preselection_europe_liquidity: number("preselection_europe_liquidity"),
@@ -129,10 +131,14 @@ export const preferencesSchema = z.object({
 /** The owner's rules, with no other filter. "Reset" comes back to them. */
 export const DEFAULT_PREFERENCES: Preferences = {
   ...DEFAULT_RULES,
-  preselection_us: true, preselection_europe: true,
-  preselection_min_price: 5, preselection_us_liquidity: 20000000,
-  preselection_europe_liquidity: 5000000, preselection_distance_percent: 3,
-  preselection_us_limit: 150, preselection_europe_limit: 100,
+  preselection_us: true,
+  preselection_europe: true,
+  preselection_min_price: 5,
+  preselection_us_liquidity: 20000000,
+  preselection_europe_liquidity: 5000000,
+  preselection_distance_percent: 3,
+  preselection_us_limit: 150,
+  preselection_europe_limit: 100,
   capital: 0,
   currency: "EUR",
   calculator_capital: 2000,

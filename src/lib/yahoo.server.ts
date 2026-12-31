@@ -10,6 +10,7 @@ export class YahooUnavailable extends Error {}
 async function yahoo<T>(path: string, params: Record<string, string>, schema: z.ZodType<T>) {
   try {
     const response = await fetch(`${HOSTS}${path}?${new URLSearchParams(params)}`, {
+      cache: "no-store",
       headers: { "User-Agent": "Mozilla/5.0" },
       signal: AbortSignal.timeout(10_000),
     });
@@ -82,9 +83,12 @@ const chartSchema = z.object({
     result: z.array(
       z.object({
         meta: z.object({
-          currency: z.string(), regularMarketPrice: z.number().positive(),
+          currency: z.string(),
+          regularMarketPrice: z.number().positive(),
           regularMarketTime: z.number().optional(),
-          currentTradingPeriod: z.object({ regular: z.object({ start: z.number(), end: z.number() }) }).optional(),
+          currentTradingPeriod: z
+            .object({ regular: z.object({ start: z.number(), end: z.number() }) })
+            .optional(),
         }),
         events: z
           .object({
@@ -128,8 +132,16 @@ export async function readQuote(symbol: string): Promise<Quote | null> {
   return {
     price: pence ? regularMarketPrice / 100 : regularMarketPrice,
     currency: pence ? "GBP" : currency,
-    ...(chart.meta.regularMarketTime ? { pricedAt: new Date(chart.meta.regularMarketTime * 1000).toISOString() } : {}),
-    ...(chart.meta.currentTradingPeriod ? { marketOpen: Date.now() >= chart.meta.currentTradingPeriod.regular.start * 1000 && Date.now() < chart.meta.currentTradingPeriod.regular.end * 1000 } : {}),
+    ...(chart.meta.regularMarketTime
+      ? { pricedAt: new Date(chart.meta.regularMarketTime * 1000).toISOString() }
+      : {}),
+    ...(chart.meta.currentTradingPeriod
+      ? {
+          marketOpen:
+            Date.now() >= chart.meta.currentTradingPeriod.regular.start * 1000 &&
+            Date.now() < chart.meta.currentTradingPeriod.regular.end * 1000,
+        }
+      : {}),
     splits: Object.values(chart.events?.splits ?? {}).map((s) => ({
       date: new Date(s.date * 1000).toISOString().slice(0, 10),
       ratio: s.numerator / s.denominator,

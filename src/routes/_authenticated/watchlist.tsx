@@ -17,7 +17,11 @@ import { AnalysisSearch, StockSearch } from "@/components/analysis-search";
 import { ChartButton } from "@/components/chart-button";
 import { Choice, TextField } from "@/components/fields";
 import { PreselectionStatus } from "@/components/preselection-status";
-import { preselectionQuery, referencesQuery, referenceRequestsQuery } from "@/lib/preselection-data";
+import {
+  preselectionQuery,
+  referencesQuery,
+  referenceRequestsQuery,
+} from "@/lib/preselection-data";
 import { PageHeader } from "@/components/page-header";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/route-states";
 import { Stars } from "@/components/stars";

@@ -2,6 +2,8 @@ import type { Messages } from "./fr";
 
 export const en: Messages = {
   preselection: {
+    previewHint:
+      "This preview replays only the fixed universe: preselected candidates and stocks outside the universe are not counted.",
     title: "Daily preselection",
     badge: "Preselection",
     us: "United States",
@@ -17,8 +19,21 @@ export const en: Messages = {
     rejected: "Rejected stocks",
     error: "The stock’s name, currency or prices could not be confirmed.",
     referencePending: "Companies awaiting verification",
-    state: {"pending": "Pending", "loading": "History loading", "ready": "Successful", "partial": "Partial", "failed": "Failed", "disabled": "Disabled"} as Record<string, string>,
-    reason: { "budget": "Reading limit reached: some stocks will resume on the next scan","reference": "Massive reference data unavailable", "history": "Massive history unavailable", "splits": "Post-split history unavailable", "unavailable": "Some prices are unavailable"} as Record<string, string>,
+    state: {
+      pending: "Pending",
+      loading: "History loading",
+      ready: "Successful",
+      partial: "Partial",
+      failed: "Failed",
+      disabled: "Disabled",
+    } as Record<string, string>,
+    reason: {
+      budget: "Reading limit reached: some stocks will resume on the next scan",
+      reference: "Massive reference data unavailable",
+      history: "Massive history unavailable",
+      splits: "Post-split history unavailable",
+      unavailable: "Some prices are unavailable",
+    } as Record<string, string>,
     progress: (n: number) => `US history: ${n}/300 sessions`,
     reduced: (n: number) => `${n} US candidates omitted to respect the reading limit`,
     date: (date: string) => `Last preselection: ${date}`,
@@ -1227,13 +1242,16 @@ export const en: Messages = {
   },
   portfolio: {
     quotes: {
-      stopDistance: "Distance to stop", targetDistance: "Distance to target",
-      refresh: "Refresh prices", refreshing: "Refreshing…",
+      stopDistance: "Distance to stop",
+      targetDistance: "Distance to target",
+      refresh: "Refresh prices",
+      refreshing: "Refreshing…",
       updated: (date: string) => `Last price refresh: ${date}`,
       report: (updated: number, failed: number) => `${updated} prices updated · ${failed} failed`,
       failed: (titles: string) => `Previous prices kept: ${titles}`,
       rateKept: "EUR/USD unavailable: previous exchange rate kept.",
-      at: (date: string) => `Price at ${date}`, close: (date: string) => `Close on ${date}`,
+      at: (date: string) => `Price at ${date}`,
+      close: (date: string) => `Close on ${date}`,
       kept: (date: string) => `Price from ${date} · refresh failed`,
     },
 

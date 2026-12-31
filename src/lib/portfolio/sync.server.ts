@@ -283,7 +283,8 @@ export async function revalue(
     .lt("updated_at", now);
   if (closedError) throw closedError;
 
-  if (snapshots) await savePoints(userId, movements, mappings, usdCloses, book, valuation, changedSince);
+  if (snapshots)
+    await savePoints(userId, movements, mappings, usdCloses, book, valuation, changedSince);
 
   const total = valuation.totalEur;
   const { error: syncError } = await supabaseAdmin
@@ -447,7 +448,6 @@ export async function addTicker(
   }
 }
 
-
 /** Always fetches every held quote; never reads a sheet, never checks or closes sell cards. */
 export async function refreshHeldQuotes(userId: string, { value = true } = {}) {
   const startedAt = new Date().toISOString();
@@ -459,24 +459,52 @@ export async function refreshHeldQuotes(userId: string, { value = true } = {}) {
   await inGroups(mappings, async (row) => {
     const quote = row.symbol ? await readQuote(row.symbol).catch(() => null) : null;
     const valid = quote && quote.currency === row.currency && quote.pricedAt && quote.price > 0;
-    const fallback = !valid && row.currency === "USD" && row.symbol ? await americanPrice(row.symbol) : null;
+    const fallback =
+      !valid && row.currency === "USD" && row.symbol ? await americanPrice(row.symbol) : null;
     const price = valid ? quote.price : fallback?.price;
     const pricedAt = valid ? quote.pricedAt : fallback?.pricedAt;
     if (price === undefined || !pricedAt) failed.push(row.ticker);
     else updated += 1;
-    const { error } = await supabaseAdmin.from("ticker_mapping").update({
-      quote_checked_at: startedAt, quote_failed: price === undefined || !pricedAt,
-      ...(price !== undefined && pricedAt ? { last_price: price, priced_at: pricedAt, quote_market_open: valid ? quote.marketOpen ?? null : null } : {}),
-    }).eq("user_id", userId).eq("ticker", row.ticker).eq("currency", row.currency);
+    const { error } = await supabaseAdmin
+      .from("ticker_mapping")
+      .update({
+        quote_checked_at: startedAt,
+        quote_failed: price === undefined || !pricedAt,
+        ...(price !== undefined && pricedAt
+          ? {
+              last_price: price,
+              priced_at: pricedAt,
+              quote_market_open: valid ? (quote.marketOpen ?? null) : null,
+            }
+          : {}),
+      })
+      .eq("user_id", userId)
+      .eq("ticker", row.ticker)
+      .eq("currency", row.currency);
     if (error) throw error;
   });
   // A fresh FX request is made even for an all-EUR portfolio.
   const rate = await readExchangeRate("EUR", "USD");
   const report = { updated, failed: failed.sort(), rateUpdated: rate !== null, startedAt };
-  const saved = await supabaseAdmin.from("portfolio_sync").upsert({
-    user_id: userId, quotes_updated_at: new Date().toISOString(), quotes_report: report,
-    ...(rate !== null ? { usd_rate: rate } : {}),
-  }, { onConflict: "user_id" });
+  const sync = await supabaseAdmin
+    .from("portfolio_sync")
+    .select("report")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (sync.error) throw sync.error;
+  const importReport = sync.data?.report;
+  const saved = await supabaseAdmin.from("portfolio_sync").upsert(
+    {
+      user_id: userId,
+      quotes_updated_at: new Date().toISOString(),
+      quotes_report: report,
+      ...(rate !== null ? { usd_rate: rate } : {}),
+      ...(importReport && typeof importReport === "object" && !Array.isArray(importReport)
+        ? { report: { ...importReport, quotes: report } }
+        : {}),
+    },
+    { onConflict: "user_id" },
+  );
   if (saved.error) throw saved.error;
   if (value) await revalue(userId, undefined, { snapshots: false });
   return report;
