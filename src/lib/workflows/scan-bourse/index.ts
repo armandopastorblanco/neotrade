@@ -1,14 +1,15 @@
 import { createWorkflow } from "@lovable.dev/workflows-sdk";
 
 import { scanBourseV3 } from "./v3";
+import { scanBourseV4 } from "./v4";
 
 export const scanBourse = createWorkflow({
   id: "scan-bourse",
-  version: "v4",
+  version: "v5",
   description:
     "Lit les cours quotidiens des actions de l'univers et publie les signaux d'achat et de vente.",
 })
-  .previousVersions([scanBourseV3])
+  .previousVersions([scanBourseV3, scanBourseV4])
   .handler(async (ctx) => {
     const plan = await ctx.step(
       "load-universe",
@@ -69,6 +70,7 @@ export const scanBourse = createWorkflow({
 - Ne crée pas un signal identique à un signal encore actif.
 - Ajoute la date des prochains résultats quand Finnhub la connaît, sans bloquer le signal.
 - Note sur la Watchlist pourquoi une action n'a pas pu être lue, puis passe à la suivante.
+- Si l'analyse d'une action échoue, note la raison dans le résultat de l'étape, puis passe à la suivante.
 - S'arrête si Twelve Data refuse la clé ou si la limite de crédits est atteinte.`,
             group: { id: "stock-batches", label: "Groupes de 8 actions" },
           },

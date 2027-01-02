@@ -19,10 +19,24 @@ import {
 } from "@/lib/scan/rules";
 import { SIGNAL_HORIZON, signalThesis } from "@/lib/scan/signal-text";
 import { fetchDailyBars } from "@/lib/scan/daily-bars.server";
+import { TwelveDataStopped } from "@/lib/scan/twelve-data.server";
 import { sectorOf } from "@/lib/sectors";
 import type { Direction } from "@/lib/trading";
 import { readingBudget } from "@/lib/preselection/rules";
 import { YahooUnavailable } from "@/lib/yahoo.server";
+
+/** Only the shared list has a `universe` row, whose id is a uuid. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A Supabase error is a plain object: String() turns it into "[object Object]". */
+export function describe(failure: unknown): string {
+  if (failure instanceof Error) return failure.message;
+  try {
+    return JSON.stringify(failure);
+  } catch {
+    return String(failure);
+  }
+}
 
 /** Twelve Data's free plan allows 8 readings a minute, and every paid plan allows more. */
 const BATCH_SIZE = 8;
@@ -362,7 +376,7 @@ interface Scan {
 export async function scanBatch(
   batch: Batch,
   scan: Scan,
-): Promise<{ read: number; signals: number }> {
+): Promise<{ read: number; signals: number; failures: string[] }> {
   await new Promise((resolve) => setTimeout(resolve, BATCH_PAUSE_MS));
   const indices = new Map<string, Bar[]>();
   for (const name of new Set(batch.stocks.map((s) => s.benchmark))) {
@@ -374,21 +388,30 @@ export async function scanBatch(
       .eq("symbol", fund.symbol)
       .eq("exchange", fund.exchange)
       .single();
-    if (error) throw error;
+    if (error) throw new Error(`Index ${name}: ${describe(error)}`);
     indices.set(name, unpackBars(data.bars));
   }
 
-  const total = { read: 0, signals: 0 };
+  const total = { read: 0, signals: 0, failures: [] as string[] };
   for (const stock of batch.stocks) {
     const index = indices.get(stock.benchmark) ?? null;
-    const { error, signals, lastBar } = await scanStock(stock, index, scan);
-    if (!error) total.read += 1;
-    total.signals += signals;
-    const { error: saveError } = await supabaseAdmin
-      .from("universe")
-      .update({ last_error: error, ...(lastBar && { last_bar_on: lastBar }) })
-      .eq("id", stock.id);
-    if (saveError) throw saveError;
+    try {
+      const { error, signals, lastBar } = await scanStock(stock, index, scan);
+      if (!error) total.read += 1;
+      total.signals += signals;
+      if (!UUID.test(stock.id)) continue;
+      const { error: saveError } = await supabaseAdmin
+        .from("universe")
+        .update({ last_error: error, ...(lastBar && { last_bar_on: lastBar }) })
+        .eq("id", stock.id);
+      if (saveError) throw saveError;
+    } catch (failure) {
+      // The key or the credits concern every stock: the batch still stops, as before.
+      if (failure instanceof TwelveDataStopped) throw failure;
+      const message = `${stock.exchange}:${stock.symbol} (${stock.id}) ${describe(failure)}`;
+      console.error("Stock scan failed", message);
+      total.failures.push(message);
+    }
   }
   return total;
 }
@@ -435,7 +458,7 @@ async function refreshCompany(stock: Stock) {
     { onConflict: "symbol,exchange" },
   );
   if (error) throw error;
-  if (found?.lei && !stock.lei) {
+  if (found?.lei && !stock.lei && UUID.test(stock.id)) {
     const { error: leiError } = await supabaseAdmin
       .from("universe")
       .update({ lei: found.lei })

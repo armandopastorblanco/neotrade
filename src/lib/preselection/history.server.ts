@@ -18,7 +18,16 @@ export async function recordFailure(market: string, reason: string) {
     .eq("market", market);
   if (error) throw error;
 }
-export async function refreshReferences() {
+/** A Supabase error is a plain object: String() turns it into "[object Object]". */
+function describe(failure: unknown): string {
+  if (failure instanceof Error) return failure.message;
+  try {
+    return JSON.stringify(failure);
+  } catch {
+    return String(failure);
+  }
+}
+async function refreshReferencesOnce() {
   const state = await ingestion("us");
   if (state.reference_at && Date.now() - Date.parse(state.reference_at) < 7 * 86400000) return;
   const checked = new Date().toISOString();
@@ -54,6 +63,14 @@ export async function refreshReferences() {
     .update({ reference_at: checked })
     .eq("market", "us");
   if (saved.error) throw saved.error;
+}
+export async function refreshReferences() {
+  try {
+    await refreshReferencesOnce();
+  } catch (failure) {
+    console.error("US reference refresh failed:", describe(failure));
+    throw failure;
+  }
 }
 /** Ten calendar dates per operation; checkpoint only after the complete date is persisted. */
 export async function fillHistory() {
