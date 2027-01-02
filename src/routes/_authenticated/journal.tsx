@@ -53,6 +53,7 @@ import {
   formatNumber,
   formatPercent,
   formatPrice,
+  todayISO,
 } from "@/lib/format";
 import { getMessages, useI18n } from "@/lib/i18n";
 import { pageMeta } from "@/lib/page-meta";
@@ -65,7 +66,13 @@ import {
   uniqueImported,
   type ImportedTrade,
 } from "@/lib/portfolio/journal";
-import { computeBook, titleKey, totalWithDividends, valueBook } from "@/lib/portfolio/compute";
+import {
+  computeBook,
+  titleKey,
+  totalWithDividends,
+  valueBook,
+  type ValuedPosition,
+} from "@/lib/portfolio/compute";
 import {
   JOURNAL_GROUPS,
   JOURNAL_SORTS,
@@ -131,7 +138,7 @@ function JournalPage() {
     },
     portfolio.sync?.usd_rate ?? 1,
   ).positions;
-  const latentByKey = new Map(valued.map((position) => [titleKey(position), position.gainEur]));
+  const valuedByKey = new Map(valued.map((position) => [titleKey(position), position]));
   const entries = sortJournal(
     [
       ...trades.map((trade) => ({ kind: "manual" as const, trade })),
@@ -155,7 +162,8 @@ function JournalPage() {
         stock: entry.trade.symbol,
         gain,
         open: entry.trade.closed_on === null,
-        latent: entry.kind === "sheet" ? (latentByKey.get(titleKey(entry.trade)) ?? null) : null,
+        latent:
+          entry.kind === "sheet" ? (valuedByKey.get(titleKey(entry.trade))?.gainEur ?? null) : null,
         dividends: entry.kind === "sheet" ? entry.trade.dividendsEur : 0,
         costEur:
           entry.kind === "sheet" && entry.trade.closed_on !== null
@@ -179,7 +187,17 @@ function JournalPage() {
     ascending,
     lang,
   );
-  const groups = groupJournal(entries, grouping);
+  const groups = groupJournal(entries, grouping).map((group) =>
+    grouping === "none"
+      ? group
+      : {
+          ...group,
+          entries: [
+            ...group.entries.filter((entry) => entry.open),
+            ...group.entries.filter((entry) => !entry.open),
+          ],
+        },
+  );
   const displayedGroups =
     grouping === "none"
       ? groups.map((group) => ({ ...group, entries: group.entries.slice(0, visible) }))
@@ -403,6 +421,7 @@ function JournalPage() {
                         {entry.kind === "sheet" ? (
                           <ImportedCard
                             trade={entry.trade}
+                            position={valuedByKey.get(titleKey(entry.trade)) ?? null}
                             orders={ordersOf(entry.trade, orders.tickets, orders.executions)}
                           />
                         ) : (
@@ -513,55 +532,107 @@ function GroupTotal({ rows }: { rows: Parameters<typeof journalGroupPercent>[0] 
   );
 }
 
-function ImportedCard({ trade: t, orders }: { trade: ImportedTrade; orders: OrderTicket[] }) {
-  const { m } = useI18n();
-  const total = totalWithDividends(t.result, t.dividends);
-  const totalEur = totalWithDividends(t.resultEur, t.dividendsEur);
+function ImportedCard({
+  trade: t,
+  orders,
+  position,
+}: {
+  trade: ImportedTrade;
+  orders: OrderTicket[];
+  position: ValuedPosition | null;
+}) {
+  const { m, lang } = useI18n();
+  const open = t.closed_on === null;
+  const gain = open ? (position?.gain ?? null) : t.result;
+  const gainEur = open ? (position?.gainEur ?? null) : t.resultEur;
+  const cost = t.entry_price * t.size;
+  const percent = open
+    ? (position?.gainPercent ?? null)
+    : gain !== null && cost > 0
+      ? (gain / cost) * 100
+      : null;
+  const total = totalWithDividends(gain, t.dividends);
+  const totalEur = totalWithDividends(gainEur, t.dividendsEur);
+  const end = t.closed_on ?? todayISO();
+  const days = Math.max(
+    0,
+    Math.round(
+      (Date.parse(`${end}T00:00:00Z`) - Date.parse(`${t.opened_on}T00:00:00Z`)) / 86_400_000,
+    ),
+  );
+  const date = (iso: string) =>
+    new Date(`${iso}T00:00:00`).toLocaleDateString(lang, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
   return (
     <article aria-label={t.symbol} className="h-full rounded-xl border bg-card p-4">
       <header className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
         <div className="min-w-0">
           <h2 className="truncate text-lg font-bold">{t.symbol}</h2>
-          {t.name && <p className="text-sm text-muted-foreground">{t.name}</p>}
+          {t.name && t.name.trim().toLowerCase() !== t.symbol.trim().toLowerCase() && (
+            <p className="text-sm text-muted-foreground">{t.name}</p>
+          )}
           <p className="text-sm text-muted-foreground">
-            {formatDate(t.opened_on)}
-            {t.closed_on && ` → ${formatDate(t.closed_on)}`}
+            {date(t.opened_on)}
+            {t.closed_on && ` → ${date(t.closed_on)}`}
           </p>
         </div>
-        <div className="text-right tabular-nums">
-          {t.result === null ? (
-            <span className="text-sm text-primary">{m.journal.open}</span>
-          ) : (
-            <div
-              className={`font-semibold ${t.result < 0 ? "text-loss" : t.result > 0 ? "text-gain" : ""}`}
-            >
-              {formatMoney(t.result, t.currency, true)}
-              {t.currency !== "EUR" && t.resultEur !== null && (
-                <p className="text-xs font-normal">{formatMoney(t.resultEur, "EUR", true)}</p>
-              )}
-            </div>
+        <div className="min-w-0 text-right tabular-nums">
+          <p className="text-xs font-normal text-muted-foreground">
+            {open ? m.journal.latentTotal : m.portfolio.history.result}
+          </p>
+          <div
+            className={`font-semibold ${gainEur === null ? "" : gainEur < 0 ? "text-loss" : gainEur > 0 ? "text-gain" : ""}`}
+          >
+            {gainEur === null ? "–" : formatMoney(gainEur, "EUR", true)}
+            {percent !== null && (
+              <span className="ml-1 text-sm">({formatPercent(percent, true)})</span>
+            )}
+          </div>
+          {open && <p className="text-xs font-normal text-primary">{m.journal.open}</p>}
+          {t.currency !== "EUR" && gain !== null && (
+            <p className="text-xs font-normal text-muted-foreground">
+              {formatMoney(gain, t.currency, true)}
+            </p>
           )}
           <p className="mt-2 text-xs font-normal text-muted-foreground">
-            {m.portfolio.position.dividends} : {formatMoney(t.dividends, t.currency, true)}
+            {m.portfolio.position.dividends} : {formatMoney(t.dividendsEur, "EUR", true)}
           </p>
+          {t.currency !== "EUR" && (
+            <p className="text-xs font-normal text-muted-foreground">
+              {formatMoney(t.dividends, t.currency, true)}
+            </p>
+          )}
           <p
-            className={`mt-1 text-xs font-semibold ${total === null ? "" : total > 0 ? "text-gain" : total < 0 ? "text-loss" : ""}`}
+            className={`mt-1 text-xs font-semibold ${totalEur === null ? "" : totalEur > 0 ? "text-gain" : totalEur < 0 ? "text-loss" : ""}`}
           >
             {m.portfolio.position.totalWithDividends} :{" "}
-            {total === null ? "–" : formatMoney(total, t.currency, true)}
+            {totalEur === null ? "–" : formatMoney(totalEur, "EUR", true)}
           </p>
-          {t.currency !== "EUR" && totalEur !== null && (
+          {t.currency !== "EUR" && total !== null && (
             <p className="text-xs font-normal text-muted-foreground">
-              {formatMoney(totalEur, "EUR", true)}
+              {formatMoney(total, t.currency, true)}
             </p>
           )}
         </div>
       </header>
-      <dl className="mt-3 grid grid-cols-3 gap-3 text-sm">
+      <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
         {[
           [m.journal.averageCost, formatMoney(t.entry_price, t.currency)],
-          [m.levels.exit, t.exit_price === null ? "–" : formatMoney(t.exit_price, t.currency)],
-          [m.levels.size, formatNumber(t.size, 8)],
+          [
+            open ? m.portfolio.position.price : m.levels.exit,
+            open
+              ? position?.price === null || position === null
+                ? "–"
+                : formatMoney(position.price, t.currency)
+              : t.exit_price === null
+                ? "–"
+                : formatMoney(t.exit_price, t.currency),
+          ],
+          [m.levels.size, formatNumber(t.size, 4)],
+          [m.portfolio.history.held, m.portfolio.history.days(days)],
         ].map(([label, value]) => (
           <div key={label}>
             <dt className="text-xs text-muted-foreground">{label}</dt>
@@ -573,8 +644,8 @@ function ImportedCard({ trade: t, orders }: { trade: ImportedTrade; orders: Orde
         <div key={o.id} className="mt-3 border-t pt-3 text-sm">
           <p className="font-medium">
             {m.journal.orderSource} · {m.direction[o.direction]}{" "}
-            {formatNumber(o.executed_quantity, 8)}
-            {o.executed_on && `, ${formatDate(o.executed_on)}`}
+            {formatNumber(o.executed_quantity, 4)}
+            {o.executed_on && `, ${date(o.executed_on)}`}
           </p>
           <p className="text-muted-foreground tabular-nums">
             {m.orders.summary(
@@ -589,10 +660,6 @@ function ImportedCard({ trade: t, orders }: { trade: ImportedTrade; orders: Orde
           {o.note && <p className="mt-1 break-words whitespace-pre-line">{o.note}</p>}
         </div>
       ))}
-      <p className="mt-4 text-xs font-medium text-primary">{m.journal.sheetSource}</p>
-      {orders.length === 0 && (
-        <p className="mt-1 text-xs text-muted-foreground">{m.journal.noNotes}</p>
-      )}
     </article>
   );
 }
